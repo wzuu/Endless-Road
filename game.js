@@ -937,7 +937,18 @@ const lordTraits = [
   ['易伤', 'sword', '受到伤害提高 30%'],
 ];
 const lordPower = (e) => (e.type === 'boss' && region() === 2 ? round(e.power * 1.1) : e.power);
+const fates = {
+  immortal: { name: '不死之躯', glyph: 'lotus', color: '#79f4d0', life: true, text: '倒下后原地复活<br>恢复全部体力' },
+  banner: { name: '人皇幡', glyph: 'banner', color: '#ff9386', power: true, text: '每击败一名敌人<br>本局伤害 +1' },
+  genius: { name: '天才少年', glyph: 'feather', color: '#96caff', pilot: true, text: '自动走位与战斗<br>自动选择技能' },
+  all: { name: '我全要', glyph: 'crown', color: '#ffdb75', life: true, power: true, pilot: true, text: '每击杀伤害 +1<br>自动战斗与选技' },
+};
+// Existing journeys keep their original revival and pilot permissions.
+const legacyFate = { name: '旧日旅程', life: true, pilot: true };
+const fate = (run = G) => fates[run.fate] || legacyFate;
+const bannerBonus = () => fate().power ? G.kills : 0;
 function prepareBattle() {
+  if (!fate().pilot) G.auto = false;
   // Old saves retain their world coordinates, including an ongoing boss fight.
   if (G.segment == null && !G.arena) G.segment = 0;
   G.ranks ??= { lift: 1 };
@@ -1011,7 +1022,7 @@ function battleTick(dt) {
   }
 }
 
-function newRun() {
+function newRun(binding = 'immortal') {
   const hp = 100 + meta.charms[0] * 10;
   G = {
     ranks: { lift: 1 },
@@ -1024,7 +1035,8 @@ function newRun() {
     awake: freshAwake(),
     feed: [],
     marks: {},
-    auto: false,
+    fate: binding,
+    auto: !!fates[binding].pilot,
     cool: {},
     guard: 0,
     artQueue: {},
@@ -1259,8 +1271,14 @@ function collect(q) {
     addEnergy(25);
     Sound.fx('learn');
     if (G.seals === 3) {
-      G.revive = true;
-      hint('三符归一 · 下次瞬间复生并回满灵力');
+      if (!fate().life) {
+        G.p.hp = G.p.max;
+        addEnergy(100);
+        hint('三符归一 · 体力与灵力已满');
+      } else {
+        G.revive = true;
+        hint('三符归一 · 下次瞬间复生并回满灵力');
+      }
     } else hint('御符 ' + G.seals + ' / 3　·　灵力 +25　金币 +10', 1.65);
     fx('ring', x, y, 0.45, '#ffe365', { r: 44 });
   } else if (type === 'chest') {
@@ -1347,7 +1365,7 @@ function hit(e, mult = 1, dir = 1, melee = false) {
         mult *
         (crit ? 2 : 1),
     ),
-  );
+  ) + bannerBonus();
   e.hp -= amt;
   // Phase transitions grant separate rewards at 70% and 35%.
   if (e.type === 'boss' && e.hp > 0) {
@@ -1501,6 +1519,7 @@ function hurt(dmg, dir, hex, control) {
   addEnergy(10);
   Sound.fx('hurt');
   if (!p.hp) {
+    if (!fate().life) return finish();
     G.fallen = G.revive ? 0.01 : 0.74;
     save();
   }
@@ -2089,7 +2108,7 @@ function step(dt) {
   tickForms(dt);
   if (G.end) return;
   battleTick(dt);
-  if (G.fallen || G.end) return;
+  if (p.hp <= 0 || G.fallen || G.end) return;
   if (!G.auto) instructions();
   if (disabled(p)) {
     input.strike = input.jump = input.cast = input.dash = 0;

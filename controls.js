@@ -218,6 +218,13 @@ function handleKey(e) {
     return;
   }
   if (e.target?.matches?.('input') && code !== 'Escape' && (!id || code.startsWith('Arrow'))) return;
+  if (page === 'fate') {
+    const digit = /^(?:Digit|Numpad)([1-4])$/.exec(code);
+    if (!digit && code !== 'Escape') return;
+    e.preventDefault();
+    if (!e.repeat) command(digit ? 'fate-' + Object.keys(fates)[+digit[1] - 1] : 'back');
+    return;
+  }
   if (!id && code !== 'Escape' && code !== 'Enter') return;
   if (code === 'Enter' && document.activeElement?.tagName === 'BUTTON') return;
   e.preventDefault();

@@ -2035,3 +2035,47 @@ h2:after {
 .academy .schools .school {
   min-width: 0;
 }
+
+.panel.fate {
+  width: 424rem;
+  padding: 13rem 15rem 16rem;
+}
+.fate .option {
+  position: relative;
+  min-width: 0;
+  padding: 12rem 3rem 8rem;
+  gap: 7rem;
+  background: radial-gradient(ellipse at 50% 20%, color-mix(in srgb, var(--color) 24%, transparent), transparent 70%), #171429;
+}
+.fate .option:is(:focus-visible, :hover) {
+  transform: translateY(-3rem);
+  box-shadow: 0 0 9rem color-mix(in srgb, var(--color) 35%, transparent);
+}
+.fate small {
+  position: absolute;
+  top: 4rem;
+  left: 5rem;
+  color: var(--color);
+}
+.fate .option i {
+  transform: rotate(45deg);
+  border: 1rem solid var(--color);
+  margin: 3rem 0;
+  background: #19172c;
+  box-shadow: 0 0 0 2rem #17142190;
+}
+.fate .option svg {
+  transform: rotate(-45deg);
+  color: var(--color);
+}
+.fate .option b {
+  width: 92%;
+  color: var(--color);
+  font-size: 8rem;
+  padding: 3rem 0;
+  background: #ffffff0f;
+}
+#fateBadge {
+  color: #ffde92;
+  background: #27192dec;
+}

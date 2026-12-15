@@ -1,5 +1,7 @@
 // Pixel glyphs are drawn in a 20-unit square. Palette changes with the button.
 const glyphs = {
+  banner: 'M3 1h2v2h12v3h-2v3h2v3H5v7H3zM10 4l-3 3 3 3 3-3zM7 13h2v4H7zM11 13h2v2h-2z',
+  crown: 'M1 4l5 4 4-7 4 7 5-4-2 10H3zM10 7l-2 3 2 2 2-2zM3 16h14v2H3z',
   lift:'M2 18L9 16L13 12L15 7H11L16 1L20 7H18L17 13L12 18Z M2 13L7 8L6 7L8 5L10 7L9 9L8 9L3 15Z',
   share: 'M13 1h6v6h-6V6L7 9v2l6 3v-1h6v6h-6v-2l-7-4H1V7h5l7-4z',
   eye: 'M1 8h2V6h3V4h8v2h3v2h2v4h-2v2h-3v2H6v-2H3v-2H1zM4 10l4 4h4l4-4-4-4H8zM7 10l3-3 3 3-3 3z',

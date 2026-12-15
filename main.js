@@ -140,8 +140,17 @@ function changeMode(next) {
   show(['title', 'run'].includes(next) ? '' : next);
   save();
 }
-function embark(fresh = false) {
-  if (checkpoint && !fresh) {
+function embark(binding) {
+  if (binding) {
+    if (checkpoint) {
+      G = checkpoint.state;
+      tally();
+    }
+    effects = [];
+    freeze = shake = flash = 0;
+    newRun(binding);
+    changeMode('run');
+  } else if (checkpoint) {
     G = checkpoint.state;
     prepareBattle();
     G.cam = G.arena ? arenaGate() + 40 - W / 2 : G.p.x - W * 0.28;
@@ -149,10 +158,7 @@ function embark(fresh = false) {
     if (checkpoint.mode === 'run' && !G.cut) G.p.immune = max(G.p.immune, 0.75);
     changeMode(checkpoint.mode);
   } else {
-    effects = [];
-    freeze = shake = flash = 0;
-    newRun();
-    changeMode('run');
+    return show('fate');
   }
   fade();
   Sound.fx('start');
@@ -238,6 +244,7 @@ function manual() {
 }
 function togglePilot() {
   if (!G || !['run', 'camp', 'level', 'pause'].includes(mode)) return;
+  if (!fate().pilot) return toast('本局为手动战斗');
   resetInput();
   G.auto = !G.auto;
   G.guide = 3;
@@ -251,7 +258,7 @@ function profile() {
     ['体力', p.hp + ' / ' + p.max],
     ['灵力', floor(p.energy) + ' / 100'],
     ['经验', G.xp + ' / ' + xpNeed()],
-    ['首斩伤害', round(strikeDamage())],
+    ['首斩伤害', round(strikeDamage()) + bannerBonus()],
     ['暴击率', round(100 * critChance()) + '%'],
     ['攻速', round(attackSpeed() * 100) + '%'],
     ['总减伤', round(reduction() * 100) + '%'],
@@ -262,6 +269,7 @@ function profile() {
     ['移动速度', (moveSpeed() / 10).toFixed(1) + ' m/s'],
   ];
   const status = [
+    fate().name + (fate().power ? ' +' + bannerBonus() : ''),
     '属性点 ' + G.points,
     G.oil ? '磨刀石 +18%' : '',
     G.ward ? '护盾生效' : '',
@@ -279,7 +287,7 @@ function profile() {
       '</p><div class="numbers">' +
       info.map(([k, v]) => '<span>' + k + '<b>' + v + '</b></span>').join('') +
       '</div>' +
-      '<div class="plans">' +
+      (fate().pilot ? '<div class="plans">' +
       styles
         .map(([name, glyph], i) =>
           btn('plan' + i, icon(glyph) + name, 'sub' + (meta.style === i ? ' active' : '')),
@@ -288,9 +296,9 @@ function profile() {
       '</div>' +
       '<p>自动策略 · ' +
       styles[meta.style][2] +
-      '</p>' +
+      '</p>' : '<p>' + (fate().life ? '无限复活' : '死亡即结束') + ' · 手动战斗</p>') +
       row(
-        btn('auto', G.auto ? '关闭自动' : '开启自动'),
+        fate().pilot ? btn('auto', G.auto ? '关闭自动' : '开启自动') : '',
         btn('manuals', '剑技修行'),
         btn('skills', '技能联动'),
         btn('resume', '继续旅程', 'primary'),
@@ -330,7 +338,7 @@ function choiceTools() {
     reroll ? btn('reroll', '换一批 · 每境一次', 'link') : '',
     G.auto
       ? btn('auto', '停止自动', 'link') + `<b id="timer">${choiceTime} 秒后选择</b>`
-      : btn('auto', '开启自动', 'link'),
+      : fate().pilot ? btn('auto', '开启自动', 'link') : '',
   );
 }
 let confirming = 0;
@@ -533,7 +541,7 @@ function slotPanel() {
       .map((item, i) => {
         const r = item?.run.state;
         const info = r
-          ? '第 ' + (r.stage + 1) + ' 境 · Lv.' + r.level + ' · ' + distance(r) + ' m'
+          ? fate(r).name + ' · 第 ' + (r.stage + 1) + ' 境 · Lv.' + r.level + ' · ' + distance(r) + ' m'
           : '空存档';
         return lineRow(
           '<div>存档 ' +
@@ -580,12 +588,7 @@ function slotCommand(cmd) {
     return;
   }
   if (op === 'fresh') {
-    if (checkpoint) {
-      G = checkpoint.state;
-      tally();
-    }
-    checkpoint = null;
-    embark(true);
+    show('fate');
     return;
   }
   const snapshot = JSON.parse(JSON.stringify(slots[i]));
@@ -858,6 +861,18 @@ function show(to) {
   page = to;
   let html = '';
   switch (page) {
+    case 'fate':
+      html = panelTitle(
+        '选择本局命格',
+        '<p>四选一　·　选定后本局不可更换</p><div class="choices">' +
+          Object.entries(fates).map(([id, f], i) =>
+            btn('fate-' + id,
+              '<small>' + (i + 1) + '</small><i>' + icon(f.glyph) + '</i><h3>' + f.name +
+              '</h3><p>' + f.text + '</p><b>' + (f.life ? '无限复活' : '死亡即结束') + '</b>',
+              'option', 'style="--color:' + f.color + '"'),
+          ).join('') + '</div>',
+      );
+      break;
     case 'traits':
       html = panelTitle(
         lords[region()] + ' · 当前状态',
@@ -965,7 +980,7 @@ function show(to) {
           meta.best +
           ' m</p>' +
           runStats() +
-          '<p>剩余金币已保留</p>' +
+          '<p>' + fate().name + ' · 本局已结束，剩余金币已保留</p>' +
           row(btn('home', '返回标题'), btn('again', '再来一次', 'primary')) +
           row(btn('shrine', '御守神社', 'link')),
         false,
@@ -1034,7 +1049,7 @@ function show(to) {
           keyLabel('profile') +
           ' 查看属性　·　' +
           keyLabel('auto') +
-          ' 自动战斗　·　' +
+          ' 自动战斗（天才少年或我全要）　·　' +
           keyLabel('bindings') +
           ' 按键设置</p>',
       );
@@ -1130,6 +1145,11 @@ function pause() {
   changeMode('pause');
 }
 function command(cmd) {
+  if (page === 'fate') {
+    if (cmd === 'back') return back();
+    if (cmd.startsWith('fate-') && Object.hasOwn(fates, cmd.slice(5))) embark(cmd.slice(5));
+    return;
+  }
   if (confirming) return;
   if (page === 'bindings') {
     bindingCommand(cmd);
@@ -1263,7 +1283,7 @@ function command(cmd) {
       embark();
       break;
     case 'again':
-      embark(true);
+      show('fate');
       break;
     case 'traits':
       if (boss() && !G.cut) {
@@ -1392,6 +1412,8 @@ function activeTraits(e) {
 function hud() {
   feedHUD();
   markHud();
+  autoButton.hidden = !fate().pilot;
+  setText($('#fateBadge'), fate().name + (fate().power ? ' +' + bannerBonus() : ''));
   setText(autoButton.querySelector('span'), G.auto ? '自动中' : '自动战斗');
   autoButton.classList.toggle('enabled', !!G.auto);
   autoButton.setAttribute('aria-pressed', String(!!G.auto));

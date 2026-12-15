@@ -87,10 +87,10 @@ test('A saved fight resumes from a plain JSON snapshot', () => {
   run('G.p.x=GATE-85;advance(180);G=JSON.parse(JSON.stringify(G));advance(230)');
   assert.ok(run('G.arena && Number.isFinite(boss().x) && G.p.hp<100'));
 });
-test('Automatic combat plays through a full region without manual input', () => {
+test('Legacy automatic combat plays through a full region without manual input', () => {
   const run = game();
   const result = run(`
-   G.auto=true;
+   delete G.fate; G.auto=true; prepareBattle();
    let frames=0;for(let i=0;i<120*450&&mode!=='camp';i++){
      if(mode==='level'){learn(G.cards[+autoChoice().slice(-1)]);mode='run'}
      if(G.arena)frames++;step(1/120)
@@ -564,7 +564,7 @@ test('Starting actions, manual input and pilot cannot bypass the four slots', ()
  `),
   );
   assert.ok(
-    run("G.auto=true;advance(30);Object.keys(meta.journal).every(k=>!k.startsWith('art/')||k==='art/lift')"),
+    run("newRun('genius');advance(30);Object.keys(meta.journal).every(k=>!k.startsWith('art/')||k==='art/lift')"),
   );
 });
 test('One boss grants a single choice. Learning, swapping, rank and cooldown survive saves', () => {
@@ -662,4 +662,45 @@ test('Full energy defends once without fox fire, and can be reserved by equippin
   assert.ok(
     run("G.lessons=1;studyArt('cast');G.p.immune=0;G.p.energy=100;hurt(25,1);G.p.hp<100&&G.p.energy===100"),
   );
+});
+
+test('Fates persist across checkpoints and only grant their own powers', () => {
+  const run = game();
+  for (const [id, life, power, auto] of [
+    ['immortal', true, false, false],
+    ['banner', false, true, false],
+    ['genius', false, false, true],
+    ['all', true, true, true],
+  ]) {
+    run(`newRun('${id}'); G.kills=17; G=JSON.parse(JSON.stringify(G)); prepareBattle()`);
+    assert.equal(run('G.auto'), auto);
+    assert.equal(run('bannerBonus()'), power ? 17 : 0);
+    assert.equal(run('!!fate().life'), life);
+    assert.equal(run('G.fate'), id);
+  }
+  assert.ok(run("newRun('banner'); G.auto=true; prepareBattle(); !G.auto && !bannerBonus()"));
+});
+test('Single-life runs finish on death even after collecting all seals', () => {
+  for (const id of ['banner', 'genius']) {
+    const run = game();
+    run(`newRun('${id}'); G.p.hp=1; G.items.filter(q=>q.type==='seal').forEach(collect)`);
+    assert.ok(run('!G.revive && G.p.hp===G.p.max && G.p.energy===100'));
+    assert.ok(run("G.p.energy=0; hurt(1000,1); mode==='over' && !G.fallen && !G.p.hp"));
+  }
+});
+test('Banner adds exactly one flat damage per kill, once per defeated enemy', () => {
+  const run = game();
+  run("newRun('banner');const target=spawn('oni',170);hit(target,999);hit(target,999)");
+  assert.equal(run('bannerBonus()'), 1);
+  assert.equal(run("const next=spawn('oni',170);hit(next,0);next.max-next.hp"), 2);
+  assert.equal(run('hit(next,999);bannerBonus()'), 2);
+  assert.equal(run("newRun('all');bannerBonus()"), 0);
+});
+test('All retains kill damage and automatic combat through repeated revivals', () => {
+  const run = game();
+  run("newRun('all');G.kills=6;G.enemies=[]");
+  for (let i=0;i<3;i++) {
+    run('G.p.immune=G.p.energy=0; hurt(1000,1); advance(110)');
+    assert.ok(run("mode==='run' && G.auto && G.p.hp===G.p.max && bannerBonus()===6"));
+  }
 });
