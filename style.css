@@ -107,6 +107,7 @@ svg {
 #stage,
 section,
 #world,
+#labels,
 #sky,
 #vignette,
 #veil {
@@ -129,6 +130,10 @@ section,
 canvas,
 #home img {
   image-rendering: pixelated;
+}
+#labels {
+  image-rendering: auto;
+  pointer-events: none;
 }
 #vignette {
   background:
@@ -566,6 +571,9 @@ h1 img {
     serif;
   color: #ffdf71;
   filter: drop-shadow(0 1rem #5a2530);
+}
+#boss:not([hidden]) ~ #hint {
+  top: max(30%, 72rem);
 }
 #hint {
   top: 26%;
@@ -1333,36 +1341,167 @@ h2:after {
 .manuals p {
   margin-top: 8rem;
 }
-.confirmed .option:not(.chosen) {
-  opacity: 0.36;
-  scale: 0.94;
-}
-.confirmed .chosen {
-  scale: 1.04;
+/* Solo skill reveal: a foil sweep and a short burst behind the card. */
+.panel.level.confirmed {
+  width: 126rem;
+  padding: 0;
+  border-color: var(--tone);
+  animation: reveal 0.5s both;
   box-shadow:
-    0 0 8rem var(--color),
-    inset 0 0 12rem #ffd58038;
+    0 0 0 2rem #25162a,
+    0 0 0 3rem #ffde93,
+    0 0 32rem var(--tone);
 }
-.chosen:after {
+.confirmed .option {
+  width: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  padding: 13rem 8rem 10rem;
+  gap: 7rem;
+  background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--tone) 30%, #27213d), #18152a 80%);
+}
+.panel.confirmed:after {
+  display: none;
+}
+.confirmed .option i {
+  width: 39rem;
+  height: 39rem;
+  color: var(--tone);
+  filter: drop-shadow(0 0 5rem var(--tone));
+}
+.confirmed .option svg {
+  width: 27rem;
+  height: 27rem;
+}
+.confirmed .option b {
+  color: #ffe397;
+  font-size: 9rem;
+}
+.confirmed .option:after {
+  content: '';
   position: absolute;
-  content: '✓';
-  top: 3rem;
-  right: 5rem;
-  font: bold 12rem Arial;
-  color: var(--gold);
+  inset: -50% -80%;
+  background: linear-gradient(115deg, transparent 42%, #fff9ce88 48%, #fff6 50%, transparent 55%);
+  animation: foil 0.4s ease-out both;
 }
-.learnTime {
-  width: 80rem;
-  background: var(--gold);
-  height: 2rem;
-  animation: drain linear forwards;
+.confirmed:before {
+  top: 50%;
+  left: 50%;
+  width: 310rem;
+  height: 310rem;
+  translate: -50% -50%;
+  z-index: -1;
+  box-shadow: none;
+  background: repeating-conic-gradient(var(--tone) 0deg 2deg, transparent 4deg 15deg);
+  mask-image: radial-gradient(black 29%, transparent 68%);
+  animation: rays 0.5s ease-out both;
 }
-@keyframes drain {
-  to {
-    transform: scaleX(0);
+@keyframes reveal {
+  0% {
+    transform: perspective(360rem) rotateY(-55deg) scale(0.8);
+  }
+  30% {
+    transform: scale(1.055);
+  }
+  56%,
+  92% {
+    transform: scale(1);
+  }
+  100% {
+    transform: scale(0.97);
   }
 }
-
+@keyframes foil {
+  from {
+    translate: -60%;
+  }
+  to {
+    translate: 60%;
+  }
+}
+@keyframes rays {
+  from {
+    scale: 0.5;
+    opacity: 1;
+  }
+  to {
+    scale: 1.15;
+    opacity: 0;
+    rotate: 63deg;
+  }
+}
+#traits {
+  gap: 2rem;
+  padding: 2rem 12rem 6rem;
+  min-width: 38rem;
+}
+#traits i {
+  width: 11rem;
+  height: 11rem;
+  background: #3c2330;
+  border: 0.7rem solid #ffbb67;
+  color: #ffda8b;
+  box-shadow: 0 1rem 2rem #160d1f;
+}
+#traits svg {
+  width: 8rem;
+  height: 8rem;
+}
+#traits i[title^='易伤'] {
+  color: #96ffff;
+  border-color: #94fcff;
+  background: #153243;
+}
+#finisher {
+  position: absolute;
+  top: max(29%, 70rem);
+  left: 50%;
+  translate: -50% 0;
+  text-align: center;
+  min-width: 164rem;
+  background: linear-gradient(90deg, transparent, #201327b8 35% 65%, transparent);
+  animation: impactNumber 0.25s ease-out;
+}
+#finisher b {
+  font-size: 10rem;
+  color: var(--tone);
+  letter-spacing: 1rem;
+}
+#finisher strong {
+  display: block;
+  font:
+    italic 1000 29rem/1.1 Arial,
+    sans-serif;
+  color: #fff4bb;
+  -webkit-text-stroke: 2rem #38172a;
+  paint-order: stroke fill;
+  text-shadow:
+    0 2rem #aa411f,
+    0 0 8rem var(--tone);
+}
+@keyframes impactNumber {
+  from {
+    scale: 1.55;
+  }
+  65% {
+    scale: 0.95;
+  }
+  to {
+    scale: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel.level.confirmed,
+  .confirmed:before,
+  .confirmed .option:after,
+  #finisher {
+    animation: none;
+  }
+  .confirmed:before,
+  .confirmed .option:after {
+    display: none;
+  }
+}
 #markBar .relics {
   display: flex;
   position: absolute;

@@ -82,13 +82,16 @@ function tickCut(dt) {
   cut.t += dt;
   if (!cut.landed && cut.t >= 2.62) {
     cut.landed = true;
+    cut.damage = 0;
     Sound.fx('crash');
     const p = G.p,
       k = cut.k;
     G.bullets = G.bullets.filter((q) => q.kind !== 'dark');
     for (const e of G.enemies) {
       if (e.hp <= 0 || abs(e.x - p.x) > W * 0.7) continue;
+      const before = e.hp;
       hit(e, legends[k][5], sign(e.x - p.x));
+      cut.damage += before - max(0, e.hp);
       if (k === 'tide' && e.type !== 'boss') e.stun = 1.6;
       if (k === 'eclipse') e.mark = 8;
     }
@@ -100,6 +103,7 @@ function tickCut(dt) {
     }
   }
   if (cut.t >= cutDuration) {
+    if (cut.damage > 0) G.finisher = { k: cut.k, damage: cut.damage, life: 1.55 };
     G.cut = null;
     a.lock = 12;
     G.p.immune = max(G.p.immune, 0.7);
@@ -247,8 +251,13 @@ function beastCast(e) {
   }
 }
 
-const L = 2580,
-  GATE = 2260;
+// Eight 250 m stretches. Keep the original ten world units per metre.
+const L = 20000,
+  GATE = 100 + L + 94,
+  stretch = 2500;
+const roadStart = (r = G) => r.origin ?? r.stage * 2580;
+const arenaGate = () => roadStart() + (G.segment == null ? 2260 : GATE);
+
 let G = null,
   mode = 'title',
   effects = [],
@@ -366,7 +375,11 @@ const xpNeed = () => min(40, 3 + 5 * (G.level - 1));
 const boss = () => G.enemies.find((e) => e.type === 'boss' && e.hp > 0);
 const region = () => G.stage % 3;
 const reach = () => 54 + skill('reach') * 14 + 20 * hasMark('reach') - 8 * hasMark('short');
-const distance = () => floor(max(0, G.far - 100) / 10);
+function distance(r = G) {
+  if (!r) return 0;
+  const travelled = r.arena ? L : clamp(r.far - roadStart(r) - 100, 0, L);
+  return floor((r.stage * L + travelled) / 10);
+}
 const dashCD = () => (1.25 - skill('fire') * 0.12) * (1 - 0.25 * hasMark('mist') + 0.2 * hasMark('heavy'));
 const damageBase = () => 16 * (1 + skill('power') * 0.22 + G.charms[1] * 0.08 + G.boons * 0.16);
 const choice = (arr) => arr[floor(random() * arr.length)];
@@ -601,7 +614,18 @@ function bossHealth() {
   const potential = damageBase() * (1 + baseCrit()) * (swings + spells);
   return round(((potential * 0.82 + 16 + min(G.stage, 12) * 3) * 365) / 100) * 100;
 }
+const lordTraits = [
+  ['玄甲', 'shield', '受到伤害降低 8%'],
+  ['霜风', 'snow', '飞弹速度提高 15%'],
+  ['炎心', 'fire', '攻击伤害提高 10%'],
+  ['召雷', 'bolt', '周期性召唤三道雷击'],
+  ['狂怒', 'fang', '缩短蓄力、收招和召雷间隔'],
+  ['易伤', 'sword', '受到伤害提高 30%'],
+];
+const lordPower = (e) => (e.type === 'boss' && region() === 2 ? round(e.power * 1.1) : e.power);
 function prepareBattle() {
+  // Old saves retain their world coordinates, including an ongoing boss fight.
+  if (G.segment == null && !G.arena) G.segment = 0;
   G.awake ??= freshAwake();
   G.feed ??= [];
   recoverJournal(G);
@@ -659,7 +683,7 @@ function battleTick(dt) {
         for (const dx of [-83, 0, 83]) {
           const x = e.target + dx;
           fx('bolt', x, 0, 0.32, '#ff465b');
-          if (abs(p.x - x) < 18) hurt(e.power, sign(p.x - e.x));
+          if (abs(p.x - x) < 18) hurt(lordPower(e), sign(p.x - e.x));
         }
       }
     }
@@ -765,10 +789,16 @@ function item(type, x, y = -14, vx = 0, vy = 0) {
   G.items.push({ type, x, y, vx, vy, seed: random() * 6.28, drop: !!vy });
 }
 function fillStage() {
-  const start = G.stage * L;
+  G.origin = G.stage * L;
   G.seals = 0;
   G.revive = false;
   G.traps = [];
+  G.hunted = {};
+  populateStretch(0);
+}
+function populateStretch(index) {
+  G.segment = index;
+  const start = roadStart() + index * stretch;
   const patterns = [
     [
       ['slime'],
@@ -798,9 +828,8 @@ function fillStage() {
       ['scorpion', 'wheel'],
     ],
   ];
-  G.hunted = {};
   const waves = [...patterns[region()]];
-  if (G.stage)
+  if (G.stage || index)
     for (let n = waves.length - 1; n > 0; n--) {
       const j = floor(random() * (n + 1));
       [waves[j], waves[n]] = [waves[n], waves[j]];
@@ -819,7 +848,8 @@ function fillStage() {
   for (const anchor of [716, 1220, 1974]) {
     const x = start + anchor + round(random() * 18);
     G.traps.push(x);
-    item('seal', x, -106);
+    if (!index) item('seal', x, -106);
+    else item(choice(['coin', 'heart', 'blue', 'fury']), x, -106);
     for (const dir of [-1, 1]) {
       item('coin', x + dir * 27, -79);
       item('coin', x + dir * 54, -47);
@@ -977,6 +1007,7 @@ function hit(e, mult = 1, dir = 1, melee = false) {
     1,
     round(
       strikeDamage() *
+        (e.type === 'boss' && region() === 0 ? 0.92 : 1) *
         (armored ? 0.48 : 1) *
         (e.barrier > 0 ? 0.6 : 1) *
         (e.hp < e.max * 0.3 ? 1 + 0.25 * hasMark('finish') : 1) *
@@ -1002,13 +1033,14 @@ function hit(e, mult = 1, dir = 1, melee = false) {
     y = e.y - e.h * 0.55;
   burst(x, y, crit ? '#ff8b18' : '#ffe681', crit ? 12 : 6);
   fx('impact', x, y, 0.14, crit ? '#ff9825' : '#ffd555');
-  float(
-    amt + (crit ? '!' : ''),
-    x + random() * 13 - 6,
-    e.y - e.h - 7,
-    crit ? '#ffd228' : '#fffce1',
-    crit ? 14 : 10,
-  );
+  if (!G.cut)
+    float(
+      amt + (crit ? '!' : ''),
+      x + random() * 13 - 6,
+      e.y - e.h - 7,
+      crit ? '#ffd228' : '#fffce1',
+      crit ? 14 : 10,
+    );
   if (melee) {
     freeze = max(freeze, crit ? 0.065 : 0.038);
     tremor(crit ? 3 : 1.55);
@@ -1144,7 +1176,7 @@ function reviveHere() {
   G.traps = G.traps.filter((x) => abs(x - p.x) > 23);
   const king = boss();
   if (king) {
-    const gate = G.stage * L + GATE;
+    const gate = arenaGate();
     king.warn = 0;
     king.x = p.x < gate + 40 ? gate + 196 : gate - 115;
     king.y = king.push = 0;
@@ -1313,8 +1345,8 @@ function heroStep(dt, controls) {
       p.y = p.vy = p.jumps = 0;
     }
   }
-  const gate = G.stage * L + GATE;
-  p.x = clamp(p.x + dt * p.vx, G.arena ? gate - 115 : max(G.stage * L + 15, G.far - 330), gate + 196);
+  const gate = arenaGate();
+  p.x = clamp(p.x + dt * p.vx, G.arena ? gate - 115 : max(roadStart() + 15, G.far - 330), gate + 196);
   G.far = max(G.far, p.x);
   for (const k of ['jump', 'dash', 'cast', 'strike']) controls[k] = max(0, controls[k] - dt);
 }
@@ -1326,7 +1358,7 @@ function shoot(e, angle, speed) {
     vy: sin(angle) * speed,
     kind: 'dark',
     life: 2.55,
-    dmg: e.power,
+    dmg: lordPower(e),
   });
 }
 function startEnemyMove(e, state, duration) {
@@ -1404,7 +1436,7 @@ function enemyStep(e, dt) {
               vy: 168,
               kind: 'dark',
               life: 1.55,
-              dmg: e.power,
+              dmg: lordPower(e),
             });
           }
       }
@@ -1441,7 +1473,7 @@ function enemyStep(e, dt) {
       e.x = e.ax + e.dir * 46 * sin(f * 1.57);
       r = 39;
     } else if (e.move === 'rush') {
-      e.x = clamp(e.ax + e.dir * 210 * f, G.stage * L + GATE - 119, G.stage * L + GATE + 200);
+      e.x = clamp(e.ax + e.dir * 210 * f, arenaGate() - 119, arenaGate() + 200);
       r = 35;
       h = 42;
       if (random() < 0.4) burst(e.x, -4, '#ff4924', 2, 45);
@@ -1455,7 +1487,7 @@ function enemyStep(e, dt) {
             vy: 130,
             kind: 'dark',
             life: 1.55,
-            dmg: e.power,
+            dmg: lordPower(e),
           });
       }
     } else if (e.move === 'slam') {
@@ -1464,7 +1496,7 @@ function enemyStep(e, dt) {
     } else r = 0;
     const ex = e.move === 'scorpion' ? e.tx : e.x + (e.move === 'oni' ? e.dir * 15 : 0);
     if (abs(p.x - ex) < r && abs(p.y - 17 - e.y + e.h * 0.5) < h)
-      hurt(e.power, sign(p.x - ex) || e.dir, beast?.hex);
+      hurt(lordPower(e), sign(p.x - ex) || e.dir, beast?.hex);
     if (e.t <= 0) {
       if (!bat && !beast?.fly) e.y = 0;
       startEnemyMove(e, 'recover', king ? (rage ? 0.32 : 0.57) : 0.58);
@@ -1491,7 +1523,10 @@ function bulletStep(q, dt) {
       q.life = 0;
     }
   }
-  const speed = q.kind === 'dark' ? 1 - 0.3 * hasMark('gale') + 0.2 * hasMark('rush') : 1;
+  const speed =
+    q.kind === 'dark'
+      ? (1 - 0.3 * hasMark('gale') + 0.2 * hasMark('rush')) * (G.arena && region() === 1 ? 1.15 : 1)
+      : 1;
   if (q.species) {
     const delta = dt * speed;
     if (q.track > 0) {
@@ -1541,6 +1576,7 @@ function beginArena(gate) {
 }
 function nextStage() {
   G.stage++;
+  G.finisher = null;
   G.awake = freshAwake();
   G.feed = [];
   purify(true);
@@ -1560,7 +1596,7 @@ function nextStage() {
   effects = [];
   shake = flash = 0;
   const p = player();
-  p.x = G.stage * L + 56;
+  p.x = G.stage * L + 100;
   p.vx = p.vy = p.y = p.jumps = p.dash = p.atk = p.hurt = p.cast = p.cd = 0;
   p.dir = 1;
   p.chain = 0;
@@ -1619,6 +1655,7 @@ function step(dt) {
     freeze -= dt;
     return;
   }
+  if (G.finisher && (G.finisher.life -= dt) <= 0) G.finisher = null;
   shake = max(0, shake - dt * 15);
   flash = max(0, flash - dt);
   for (const a of effects) {
@@ -1655,8 +1692,16 @@ function step(dt) {
   if (G.fallen || G.end) return;
   if (!G.auto) instructions();
   heroStep(dt, G.auto ? pilot() : input);
-  const gate = G.stage * L + GATE;
+  const gate = arenaGate();
   if (!G.arena && p.x >= gate - 94) beginArena(gate);
+  else if (
+    !G.arena &&
+    (G.segment + 1) * stretch < L &&
+    G.far >= roadStart() + (G.segment + 1) * stretch - W
+  ) {
+    G.traps = G.traps.filter((x) => x > G.far - 400);
+    populateStretch(G.segment + 1);
+  }
   // Leave extra room for the action buttons on the right of a boss arena.
   const target = G.arena ? gate + 40 - W / 2 + min(24, W * 0.046) : p.x - W * (p.dir === 1 ? 0.285 : 0.4);
   G.cam += (target - G.cam) * min(1, dt * (G.arena ? 4.6 : 8.5));
@@ -1673,7 +1718,7 @@ function step(dt) {
   }
   if (p.hp <= 0) return;
   lootStep(dt);
-  if (G.xp >= xpNeed() && !G.end) {
+  if (G.xp >= xpNeed() && !G.end && !(G.finisher?.life > 0.75)) {
     G.xp -= xpNeed();
     G.level++;
     G.cards = offer();

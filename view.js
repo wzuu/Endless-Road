@@ -6,14 +6,20 @@ function arc(x, y, r, from, to, color, width) {
   c.stroke();
 }
 function textAt(text, x, y, size, color) {
-  c.font = '900 ' + size + 'px Arial,Road,serif';
-  c.textAlign = 'center';
-  c.lineJoin = 'round';
-  c.strokeStyle = '#1f102a';
-  c.lineWidth = 2.4;
-  c.strokeText(text, round(x), round(y) + 0.5);
-  c.fillStyle = color;
-  c.fillText(text, round(x), round(y));
+  labels.save();
+  labels.scale(labels.canvas.width / W, labels.canvas.height / H);
+  const { a, b, c: skew, d, e, f } = c.getTransform();
+  labels.transform(a, b, skew, d, e, f);
+  labels.globalAlpha = c.globalAlpha;
+  labels.font = '900 ' + size + 'px Arial,Road,sans-serif';
+  labels.textAlign = 'center';
+  labels.lineJoin = 'round';
+  labels.strokeStyle = '#1f102a';
+  labels.lineWidth = 2.15;
+  labels.strokeText(text, x, y);
+  labels.fillStyle = color;
+  labels.fillText(text, x, y);
+  labels.restore();
 }
 function drawItem(q, t) {
   const x = round(q.x),
@@ -478,7 +484,7 @@ function renderRun() {
   if (!G.arena) for (const x of G.traps) thorns(x, G.age);
   for (const q of G.items) drawItem(q, G.age);
   if (G.arena) {
-    for (const gate of [G.stage * L + GATE - 124, G.stage * L + GATE + 205]) {
+    for (const gate of [arenaGate() - 124, arenaGate() + 205]) {
       light(gate, -40, 15, '#ed315f', 0.78, 75);
       rect(gate, -92, 2, 92, '#ff587461');
       for (let i = 0; i < 6; i++)

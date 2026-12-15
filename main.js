@@ -8,11 +8,11 @@ const initial = {
   bosses: 0,
   combo: 0,
   charms: [0, 0, 0, 0],
-  musicVol: 80,
-  sfxVol: 85,
+  musicVol: 50,
+  sfxVol: 50,
   music: true,
   sfx: true,
-  shake: true,
+  shake: false,
   muted: false,
 };
 let meta = initial,
@@ -152,7 +152,7 @@ function embark(fresh = false) {
   if (checkpoint && !fresh) {
     G = checkpoint.state;
     prepareBattle();
-    G.cam = G.arena ? G.stage * L + GATE + 40 - W / 2 : G.p.x - W * 0.28;
+    G.cam = G.arena ? arenaGate() + 40 - W / 2 : G.p.x - W * 0.28;
     if (G.fallen) reviveHere();
     if (checkpoint.mode === 'run' && !G.cut) G.p.immune = max(G.p.immune, 0.75);
     changeMode(checkpoint.mode);
@@ -341,16 +341,13 @@ function acknowledge(k, cmd) {
   learn(k);
   Sound.fx('learn');
   confirming = 0.5;
+  const chosen = panel.querySelector('[data-cmd="' + cmd + '"]');
+  chosen.disabled = true;
+  chosen.classList.remove('preferred');
+  chosen.insertAdjacentHTML('beforeend', '<b>◆　已习得　◆</b>');
   panel.classList.add('confirmed');
-  panel.querySelectorAll('button').forEach((button) => {
-    button.disabled = true;
-    button.classList.remove('preferred');
-    button.classList.toggle('chosen', button.dataset.cmd === cmd);
-  });
-  panel.querySelector('h2').textContent = '已习得 · ' + abilities[k][0];
-  panel.querySelector('p').textContent = '技能等级 ' + skill(k) + '　/　' + abilities[k][3];
-  panel.querySelector('.row').innerHTML =
-    `<div class="learnTime" style="animation-duration:${confirming}s"></div>`;
+  panel.style.setProperty('--tone', abilities[k][2]);
+  panel.replaceChildren(chosen);
   save();
 }
 function tickChoice(dt) {
@@ -499,7 +496,7 @@ function slotPanel() {
       .map((item, i) => {
         const r = item?.run.state;
         const info = r
-          ? '第 ' + (r.stage + 1) + ' 境 · Lv.' + r.level + ' · ' + floor(max(0, r.far - 100) / 10) + ' m'
+          ? '第 ' + (r.stage + 1) + ' 境 · Lv.' + r.level + ' · ' + distance(r) + ' m'
           : '空存档';
         return lineRow(
           '<div>存档 ' +
@@ -630,7 +627,7 @@ function gallery() {
 }
 const publicURL = 'https://wzuu.github.io/Endless-Road/';
 async function shareGame() {
-  const d = max(0, floor(((checkpoint?.state.far || 100) - 100) / 10));
+  const d = distance(checkpoint?.state ?? null);
   const text = d
     ? '我在《无尽之路》走了 ' + d + ' 米，你能走多远？'
     : '一起踏上《无尽之路》，体验横版像素冒险！';
@@ -703,6 +700,25 @@ function show(to) {
   page = to;
   let html = '';
   switch (page) {
+    case 'traits':
+      html = panelTitle(
+        lords[region()] + ' · 当前状态',
+        activeTraits(boss())
+          .map(([name, glyph, desc]) =>
+            lineRow(
+              '<div class="info"><i>' +
+                icon(glyph) +
+                '</i><div>' +
+                name +
+                '<small>' +
+                desc +
+                '</small></div></div>',
+              '',
+            ),
+          )
+          .join('') + row(btn('resume', '继续战斗', 'primary')),
+      );
+      break;
     case 'marks':
       html = markPanel();
       break;
@@ -816,7 +832,7 @@ function show(to) {
       break;
     case 'record': {
       const current = checkpoint?.state;
-      const best = max(meta.best, current ? floor((current.far - 100) / 10) : 0);
+      const best = max(meta.best, current ? distance(current) : 0);
       html = panelTitle(
         '旅途记录',
         '<div class="stats">' +
@@ -923,7 +939,7 @@ function back() {
     show('slots');
     return;
   }
-  if (page === 'market' || page === 'marks') {
+  if (page === 'market' || page === 'marks' || page === 'traits') {
     changeMode('run');
     return;
   }
@@ -1042,8 +1058,8 @@ function command(cmd) {
     case 'mute':
       if (!meta.music && !meta.sfx) {
         meta.music = meta.sfx = true;
-        meta.musicVol ||= 75;
-        meta.sfxVol ||= 75;
+        meta.musicVol ||= 50;
+        meta.sfxVol ||= 50;
         meta.muted = false;
       } else meta.muted = !meta.muted;
       audioSettings();
@@ -1061,7 +1077,7 @@ function command(cmd) {
         meta.music = meta.sfx = false;
       }
       meta[cmd] = !meta[cmd];
-      if (cmd !== 'shake' && meta[cmd] && !meta[cmd + 'Vol']) meta[cmd + 'Vol'] = 75;
+      if (cmd !== 'shake' && meta[cmd] && !meta[cmd + 'Vol']) meta[cmd + 'Vol'] = 50;
       audioSettings();
       save();
       show('settings');
@@ -1071,6 +1087,12 @@ function command(cmd) {
       break;
     case 'again':
       embark(true);
+      break;
+    case 'traits':
+      if (boss() && !G.cut) {
+        pause();
+        if (mode === 'pause') show('traits');
+      }
       break;
     case 'pause':
       pause();
@@ -1169,6 +1191,8 @@ for (const name of [
   '#money strong',
   '#boss',
   '#boss span',
+  '#traits',
+  '#finisher',
   '#boss .bar>div',
   '#hint',
   '#streak',
@@ -1177,6 +1201,13 @@ for (const name of [
 ])
   ui[name] = $(name);
 const autoButton = $('#auto');
+function activeTraits(e) {
+  const list = [lordTraits[region()]];
+  if (e.phase >= 2) list.push(lordTraits[3]);
+  if (e.phase >= 3) list.push(lordTraits[4]);
+  if (e.mark > 0) list.push(lordTraits[5]);
+  return list;
+}
 function hud() {
   feedHUD();
   markHud();
@@ -1208,10 +1239,28 @@ function hud() {
       lords[region()] + ' · ' + ['', '壹', '贰', '叁'][e.phase] + '　' + Math.ceil(e.hp) + ' / ' + e.max,
     );
     bar('#boss .bar>div', e.hp / e.max);
+    const traits = ui['#traits'],
+      stamp = region() + '-' + e.phase + '-' + (e.mark > 0);
+    if (traits.dataset.stamp !== stamp) {
+      traits.dataset.stamp = stamp;
+      traits.innerHTML = activeTraits(e)
+        .map(([name, glyph, desc]) => '<i title="' + name + ' · ' + desc + '">' + icon(glyph) + '</i>')
+        .join('');
+    }
+  }
+  const result = ui['#finisher'],
+    summary = G.finisher;
+  result.hidden = !summary;
+  if (summary) {
+    const [name, , color] = legends[summary.k];
+    setText(result.firstElementChild, name + ' · 总伤害');
+    setText(result.lastElementChild, summary.damage.toLocaleString('en-US'));
+    result.style.setProperty('--tone', color);
+    result.style.opacity = min(1, summary.life * 3);
   }
   setText(ui['#streak'], G.streak > 2 ? G.streak + ' 连击' : '');
   setText(ui['#hint'], G.hint);
-  ui['#hint'].style.opacity = G.hintTime > 0 ? '1' : '0';
+  ui['#hint'].style.opacity = G.hintTime > 0 && !summary ? '1' : '0';
   for (const key in arts) {
     const button = $('#arts .' + key),
       left = G.cool[key] || 0;
@@ -1444,6 +1493,7 @@ function frame(now) {
   // Menus freeze both world and simulation. Redraw if the viewport changed.
   if (mode !== 'run' && mode !== 'title' && frame.lastMode === mode && skyKey) return;
   frame.lastMode = mode;
+  labels.clearRect(0, 0, labels.canvas.width, labels.canvas.height);
   c.clearRect(0, 0, W, H);
   if (mode === 'title') titleScene();
   else {

@@ -5,6 +5,7 @@ const clamp = (x, a, b) => max(a, min(x, b)),
 const stage = $('#stage'),
   sky = $('#sky'),
   world = $('#world');
+const labels = $('#labels').getContext('2d');
 const c = world.getContext('2d'),
   bg = sky.getContext('2d', { alpha: false });
 let W = 480,
@@ -30,6 +31,10 @@ function resize() {
   stage.style.height = h + 'px';
   W = world.width = round(w / unit);
   H = world.height = round(h / unit);
+  // Text is rendered independently at display resolution, even on rotated phones.
+  const density = min(2, window.devicePixelRatio || 1);
+  labels.canvas.width = round(w * density);
+  labels.canvas.height = round(h * density);
   sky.width = W;
   sky.height = H;
   B = round(H * 0.765);

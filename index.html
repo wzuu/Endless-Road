@@ -15,6 +15,7 @@
   <main id="stage">
     <canvas id="sky" aria-hidden="true"></canvas>
     <canvas id="world" aria-label="无尽之路 · 横版冒险"></canvas>
+    <canvas id="labels" aria-hidden="true"></canvas>
     <div id="vignette"></div>
     <section id="home" hidden>
       <header>
@@ -38,7 +39,7 @@
         <b></b>
         <button data-cmd="help"><i data-icon="pad"></i>操作指南</button>
       </nav>
-      <footer><span id="version">v6.1.0</span><a href="https://github.com/wzuu/Endless-Road" target="_blank" rel="noopener noreferrer">开源地址　github.com/wzuu/Endless-Road ↗</a></footer>
+      <footer><span id="version">v6.2.0</span><a href="https://github.com/wzuu/Endless-Road" target="_blank" rel="noopener noreferrer">开源地址　github.com/wzuu/Endless-Road ↗</a></footer>
     </section>
     <section id="play" hidden>
       <div id="stats">
@@ -54,7 +55,10 @@
       <button id="money" data-cmd="market"><i data-icon="coin"></i><strong></strong> 增益</button>
       <div id="seals" aria-label="本境御符"></div>
       <button class="tool" aria-label="暂停" data-cmd="pause"><i data-icon="pause"></i></button>
-      <div id="boss" hidden><span></span><div class="bar"><div></div></div></div>
+      <div id="boss" hidden><span></span><div class="bar"><div></div></div>
+        <button id="traits" data-cmd="traits" aria-label="查看首领状态"></button>
+      </div>
+      <div id="finisher" hidden><b></b><strong></strong></div>
       <div class="quick">
         <button id="auto" data-cmd="auto"><i data-icon="go"></i><span>自动战斗</span></button>
         <button data-cmd="profile"><i data-icon="scroll"></i>属性</button>

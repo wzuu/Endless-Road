@@ -241,7 +241,7 @@ test('Each ultimate suspends enemies, projectiles, buffs and cooldowns, landing 
     assert.ok(run('const before=boss().hp;advance(24);G.cut.landed&&boss().hp<before&&!G.bullets.length'));
     assert.ok(
       run(
-        `const after=boss().hp;G=JSON.parse(JSON.stringify(G));prepareBattle();advance(92);!G.cut&&boss().hp===after&&G.awake.used.${k}&&meta.journal['legend/${k}']===1`,
+        `const after=boss().hp;G=JSON.parse(JSON.stringify(G));prepareBattle();advance(92);!G.cut&&G.finisher.damage===before-after&&boss().hp===after&&G.awake.used.${k}&&meta.journal['legend/${k}']===1`,
       ),
     );
   }
@@ -392,6 +392,79 @@ test('Shell armor protects the front but opens during recovery', () => {
     }
     const rear=damage(1,'windup');
     damage(-1,'windup')<rear && damage(-1,'recover')===rear
+  `),
+  );
+});
+
+test('Boss milestones are 2000 m apart and ignore backtracking and arena movement', () => {
+  const run = game();
+  for (let stage = 0; stage < 3; stage++) {
+    assert.equal(run('distance()'), 2000 * stage);
+    assert.ok(
+      run(`
+      G.p.x=roadStart()+20100-1;
+      advance(1);
+      !G.arena && !boss() && distance()===2000*(G.stage+1)-1
+    `),
+    );
+    assert.ok(run('G.p.x-=80;advance(1);!G.arena&&distance()===2000*(G.stage+1)-1'));
+    assert.ok(run('G.p.x=roadStart()+20100;advance(1);G.arena&&boss()'));
+    assert.equal(run('G.p.x=arenaGate()+190;advance(2);distance()'), 2000 * (stage + 1));
+    run("hit(boss(),50000);advance(200);nextStage();mode='run'");
+  }
+});
+test('Stretches stream once and survive reload without resetting hunts or seals', () => {
+  const run = game();
+  assert.ok(
+    run(`
+    G.hunted.cap=true;G.seals=2;G.p.x=2100;advance(1);
+    const count=G.serial;
+    G=JSON.parse(JSON.stringify(G));prepareBattle();advance(2);
+    G.segment===1&&G.serial===count&&G.seals===2&&G.hunted.cap&&G.enemies.some(e=>e.x>2600)
+  `),
+  );
+});
+test('A legacy run keeps its current road or arena coordinates', () => {
+  const run = game();
+  assert.ok(
+    run(`
+   G.stage=1;delete G.origin;delete G.segment;G.p.x=G.far=3680;prepareBattle();
+   distance()===2100&&arenaGate()===2580+20194
+ `),
+  );
+  assert.ok(
+    run(`
+   delete G.segment;G.p.x=4840;beginArena(4840);prepareBattle();advance(1);
+   arenaGate()===4840&&distance()===4000&&G.p.x===4840
+ `),
+  );
+});
+test('Regional boss traits affect armor, projectile speed and power', () => {
+  const run = game();
+  assert.ok(
+    run(`
+    G.marks={};beginArena(GATE);
+    const e=boss();seed=4;hit(e,10);
+    const armored=e.max-e.hp;
+    G.stage=1;const before=e.hp;seed=4;hit(e,10);
+    armored<before-e.hp
+  `),
+  );
+  assert.ok(
+    run(`
+    shoot(e,0,100);const q=G.bullets.at(-1),start=q.x;bulletStep(q,.1);
+    q.x-start===11.5 && q.dmg===e.power
+  `),
+  );
+  assert.ok(run('G.stage=2;shoot(e,0,100);G.bullets.at(-1).dmg===round(e.power*1.1)'));
+});
+test('Ultimate recap counts actual damage across targets without overkill', () => {
+  const run = game();
+  assert.ok(
+    run(`
+    G.enemies=[];spawn('slime',115).hp=3;spawn('oni',145).hp=7;G.awake.hits=12;
+    advance(420);
+    G.finisher.damage===10&&G.finisher.k==='tide'&&!G.cut&&mode==='run'
   `),
   );
 });
