@@ -263,3 +263,35 @@ test('Passive notices leave the feed and old runs initialize awakening counters'
   );
   assert.ok(run('advance(325);!G.feed.length&&G.awake.blocks===0'));
 });
+test('Perfect dodge renders echo safely on the first frame and throughout expansion', () => {
+  const view = fs.readFileSync(path.resolve(__dirname, '../view.js'), 'utf8');
+  const radii = [];
+  const c = {
+    save() {},
+    restore() {},
+    translate() {},
+    scale() {},
+    beginPath() {},
+    stroke() {},
+    arc(x, y, radius) {
+      assert.ok(Number.isFinite(radius) && radius >= 0, 'Invalid canvas arc radius: ' + radius);
+      radii.push(radius);
+    },
+  };
+  vm.runInNewContext(
+    view +
+      `
+    for (let frame = 0; frame < 39; frame++) {
+      effectView({type:'form', k:'echo', x:0, y:0, n:0, r:153, total:0.32, life:0.32-frame/120});
+    }`,
+    {
+      c,
+      light() {},
+      clamp: (x, a, b) => Math.min(b, Math.max(x, a)),
+      min: Math.min,
+      round: Math.round,
+      PI: Math.PI,
+    },
+  );
+  assert.ok(radii.some((r) => r > 150));
+});

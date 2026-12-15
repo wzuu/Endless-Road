@@ -323,7 +323,7 @@ function skillList() {
   );
 }
 function choiceTools() {
-  choiceTime = 4;
+  choiceTime = G.auto ? (mode === 'level' ? 3 : 4) : 0;
   suggested = G.auto ? autoChoice() : '';
   const reroll =
     mode === 'level' &&
@@ -332,7 +332,7 @@ function choiceTools() {
   return row(
     reroll ? btn('reroll', '换一批 · 每境一次', 'link') : '',
     G.auto
-      ? btn('auto', '停止自动', 'link') + '<b id="timer">4 秒后选择</b>'
+      ? btn('auto', '停止自动', 'link') + `<b id="timer">${choiceTime} 秒后选择</b>`
       : btn('auto', '开启自动', 'link'),
   );
 }
@@ -340,7 +340,7 @@ let confirming = 0;
 function acknowledge(k, cmd) {
   learn(k);
   Sound.fx('learn');
-  confirming = 1.35;
+  confirming = 0.5;
   panel.classList.add('confirmed');
   panel.querySelectorAll('button').forEach((button) => {
     button.disabled = true;
@@ -349,7 +349,7 @@ function acknowledge(k, cmd) {
   });
   panel.querySelector('h2').textContent = '已习得 · ' + abilities[k][0];
   panel.querySelector('p').textContent = '技能等级 ' + skill(k) + '　/　' + abilities[k][3];
-  panel.querySelector('.row').innerHTML = '<div class="learnTime"></div>';
+  panel.querySelector('.row').innerHTML = `<div class="learnTime" style="animation-duration:${confirming}s"></div>`;
   save();
 }
 function tickChoice(dt) {
@@ -1432,15 +1432,14 @@ const tick = 1 / 120;
 let previous = 0,
   elapsed = 0;
 function frame(now) {
+  // A rendering exception must not cancel the next simulation frame.
+  requestAnimationFrame(frame);
   const dt = min(0.08, (now - previous) / 1000);
   previous = now;
   T += dt;
   tickChoice(dt);
   // Menus freeze both world and simulation. Redraw if the viewport changed.
-  if (mode !== 'run' && mode !== 'title' && frame.lastMode === mode && skyKey) {
-    requestAnimationFrame(frame);
-    return;
-  }
+  if (mode !== 'run' && mode !== 'title' && frame.lastMode === mode && skyKey) return;
   frame.lastMode = mode;
   c.clearRect(0, 0, W, H);
   if (mode === 'title') titleScene();
@@ -1461,7 +1460,6 @@ function frame(now) {
     } else elapsed = 0;
     renderRun();
   }
-  requestAnimationFrame(frame);
 }
 async function boot() {
   resize();

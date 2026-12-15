@@ -896,7 +896,7 @@ h2:after {
 .guide .line {
   min-height: 24rem;
 }
-.guide svg {
+.guide .line svg {
   width: 15rem;
   height: 15rem;
   color: #ffc96f;
@@ -1355,7 +1355,7 @@ h2:after {
   width: 80rem;
   background: var(--gold);
   height: 2rem;
-  animation: drain 1.35s linear forwards;
+  animation: drain linear forwards;
 }
 @keyframes drain {
   to {

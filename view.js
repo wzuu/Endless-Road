@@ -281,7 +281,7 @@ function effectView(a) {
           const angle = (i * 2 * PI) / 3 + f * 4 + n,
             rad = r * (k === 'echo' ? t : 1 - t * 0.78);
           arc(0, 0, rad, angle, angle + 1.65, color, 7);
-          arc(0, 0, rad - 2, angle + 0.6, angle + 1.65, '#fffdeb', 2);
+          if (rad > 2) arc(0, 0, rad - 2, angle + 0.6, angle + 1.65, '#fffdeb', 2);
           if (k === 'blood') light(rad * cos(angle), rad * sin(angle), 21, color, 0.85);
         }
       } else if (k === 'fox') {
