@@ -4,6 +4,26 @@
 
 [在线试玩](https://wzuu.github.io/Endless-Road/) · [项目源码](https://github.com/wzuu/Endless-Road)
 
+## 游戏截图
+
+点击图片查看原图，或浏览[截图目录](screenshots/)。
+
+| 游戏首页 | 落日之谷 · 自动战斗 |
+| :---: | :---: |
+| [![游戏首页](screenshots/title.png)](screenshots/title.png) | [![落日之谷 · 自动战斗](screenshots/combat.png)](screenshots/combat.png) |
+
+| 寒月之境 · 寒川夜叉 | 烬火之城 · 焚天鬼王 |
+| :---: | :---: |
+| [![寒月之境 · 寒川夜叉](screenshots/boss.png)](screenshots/boss.png) | [![烬火之城 · 焚天鬼王](screenshots/fire.png)](screenshots/fire.png) |
+
+| 觉醒奥义 · 沧海鲸落 | 升级 · 三选一技能 |
+| :---: | :---: |
+| [![觉醒奥义 · 沧海鲸落](screenshots/whale.png)](screenshots/whale.png) | [![升级 · 三选一技能](screenshots/skills.png)](screenshots/skills.png) |
+
+| 增益商店 | 收藏图鉴 · 妖录 |
+| :---: | :---: |
+| [![增益商店](screenshots/shop.png)](screenshots/shop.png) | [![收藏图鉴 · 妖录](screenshots/collection.png)](screenshots/collection.png) |
+
 ## 运行
 
 游戏由静态文件组成。无需账号、后端或依赖安装。在仓库根目录运行以下命令，用浏览器访问服务的 3000 端口。
