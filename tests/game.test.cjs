@@ -225,3 +225,41 @@ test('Reward sources, damage and perfect dodge apply or cleanse marks', () => {
   assert.ok(run('G.marks={};hurt(1,1);G.p.immune=0;hurt(1,1);afflicted()'));
   assert.ok(run('G.p.dash=.1;hurt(5,1);!afflicted()'));
 });
+test('Each ultimate suspends enemies, projectiles, buffs and cooldowns, landing only once across saves', () => {
+  for (const [k, setup] of Object.entries({
+    tide: 'G.awake.hits=12',
+    mirror: 'G.awake.blocks=3',
+    dawn: 'G.awake.casts=3',
+    eclipse: 'G.awake.hits=48;G.awake.used.tide=true',
+    sky: 'boss().hp=boss().max*.25',
+  })) {
+    const run = game();
+    run(`G.p.x=GATE;beginArena(GATE);G.cool.mend=15;grantMark('blade');shoot(boss(),0,80);${setup};
+ const snapshot=JSON.stringify([G.age,G.p,G.enemies,G.bullets,G.marks,G.cool]);advance(300)`);
+    assert.equal(run('G.cut.k'), k);
+    assert.ok(run('snapshot===JSON.stringify([G.age,G.p,G.enemies,G.bullets,G.marks,G.cool])'));
+    assert.ok(run('const before=boss().hp;advance(24);G.cut.landed&&boss().hp<before&&!G.bullets.length'));
+    assert.ok(
+      run(
+        `const after=boss().hp;G=JSON.parse(JSON.stringify(G));prepareBattle();advance(92);!G.cut&&boss().hp===after&&G.awake.used.${k}&&meta.journal['legend/${k}']===1`,
+      ),
+    );
+  }
+});
+test('Collection tracks distinct foes, active skills, upgrades, buffs and forms between runs', () => {
+  const run = game();
+  assert.ok(
+    run(`G.enemies=[];let foe=spawn('slime',G.p.x+12);grantMark('blade');learn('power');useArt('guard');invoke('shadow');hit(foe,900);newRun();
+ ['foe/slime','mark/blade','skill/power','art/guard','form/shadow'].every(id=>meta.journal[id]>=1)`),
+  );
+  assert.ok(run("G.p.x=GATE;beginArena(GATE);hit(boss(),9000);meta.journal['foe/boss0']===1"));
+});
+test('Passive notices leave the feed and old runs initialize awakening counters', () => {
+  const run = game();
+  assert.ok(
+    run(
+      "delete G.awake;delete G.feed;prepareBattle();G.enemies=[];spawn('oni',G.p.x+120);invoke('echo');G.feed.length===1",
+    ),
+  );
+  assert.ok(run('advance(325);!G.feed.length&&G.awake.blocks===0'));
+});

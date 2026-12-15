@@ -21,7 +21,9 @@
         <h1><img src="art/title.webp" alt="无尽之路"></h1>
         <div class="subtitle"><i></i>ENDLESS ROAD<i></i></div>
       </header>
+      <div class="library"><button data-cmd="gallery"><i data-icon="book"></i>收藏图鉴</button><button data-cmd="slots"><i data-icon="ring"></i>游戏存档</button></div>
       <nav class="toolbox">
+        <button class="tool" aria-label="分享游戏" data-cmd="share"><i data-icon="share"></i></button>
         <button class="tool" aria-label="声音" data-cmd="mute"></button>
         <button class="tool" aria-label="设置" data-cmd="settings"><i data-icon="settings"></i></button>
         <button class="tool fullscreen" aria-label="全屏" data-cmd="full"></button>
@@ -36,7 +38,7 @@
         <b></b>
         <button data-cmd="help"><i data-icon="pad"></i>操作指南</button>
       </nav>
-      <footer><span id="version">v5.0.0</span><a href="https://github.com/wzuu/Endless-Road" target="_blank" rel="noopener noreferrer">开源地址　github.com/wzuu/Endless-Road ↗</a></footer>
+      <footer><span id="version">v6.0.0</span><a href="https://github.com/wzuu/Endless-Road" target="_blank" rel="noopener noreferrer">开源地址　github.com/wzuu/Endless-Road ↗</a></footer>
     </section>
     <section id="play" hidden>
       <div id="stats">
@@ -57,7 +59,7 @@
         <button id="auto" data-cmd="auto"><i data-icon="go"></i><span>自动战斗</span></button>
         <button data-cmd="profile"><i data-icon="scroll"></i>属性</button>
       </div>
-      <div id="streak"></div>
+      <div id="feed"></div><div id="streak"></div>
       <div id="hint"></div>
       <div id="stickArea"><div id="stick"><div id="nub"></div></div></div>
       <button id="markBar" data-cmd="marks"></button>
@@ -79,6 +81,7 @@
   <script src="audio.js"></script>
   <script src="scene.js"></script>
   <script src="game.js"></script>
+  <script src="visions.js"></script>
   <script src="view.js"></script>
   <script src="main.js"></script>
 </body>

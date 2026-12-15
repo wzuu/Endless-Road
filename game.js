@@ -22,6 +22,91 @@ const charms = [
   ['灵火守', 'fire', '#80eaea', '当前与开局灵力 +15', 25],
   ['招财守', 'coin', '#ffe25b', '金币拾取范围 +14', 20],
 ];
+const legends = {
+  tide: ['沧海鲸落', 'wave', '#66f2ff', '普攻命中 12 次', '巨鲸破浪，震晕小怪', 10],
+  dawn: ['丹羽焚天', 'fire', '#ff9b48', '施放狐火 3 次', '炎鸟俯冲，恢复 35 灵力', 11],
+  mirror: ['寒镜千莲', 'snow', '#b2baff', '镜返或瞬闪成功 3 次', '冰莲绽放，获得一层护盾', 9],
+  eclipse: ['蚀月天刃', 'moon', '#f49aff', '普攻命中 48 次', '月刃贯穿，附加 8 秒易伤', 12],
+  sky: ['星河终章', 'star', '#ffe58c', '首领体力降至 25%', '群星坠落，净化并回血 15%', 15],
+};
+function discover(category, k, n = 1) {
+  const journal = (meta.journal ??= {});
+  const id = category + '/' + k;
+  journal[id] = (journal[id] || 0) + n;
+}
+function recoverJournal(run) {
+  if (!run) return;
+  for (const [category, data] of Object.entries({
+    skill: run.skills,
+    mark: run.marks,
+    form: run.formCounts,
+    legend: run.awake?.used,
+  })) {
+    for (const [k, v] of Object.entries(data || {}))
+      if (v && !meta.journal?.[category + '/' + k])
+        discover(category, k, category === 'mark' ? 1 : Number(v));
+  }
+}
+function freshAwake() {
+  return { hits: 0, casts: 0, blocks: 0, used: {}, lock: 0 };
+}
+function readyLegend() {
+  const a = G.awake,
+    e = boss();
+  if (
+    a.lock > 0 ||
+    G.p.cast ||
+    G.p.dash ||
+    G.p.hurt ||
+    !G.enemies.some((t) => t.hp > 0 && abs(t.x - G.p.x) < W * 0.52)
+  )
+    return;
+  return Object.keys(legends).find(
+    (k, i) =>
+      !a.used[k] && [a.hits >= 12, a.casts >= 3, a.blocks >= 3, a.hits >= 48, e && e.hp <= e.max * 0.25][i],
+  );
+}
+const cutDuration = 3.45;
+function tickCut(dt) {
+  const a = G.awake;
+  if (!G.cut) {
+    const k = readyLegend();
+    if (!k) return false;
+    a.used[k] = true;
+    G.cut = { k, t: 0, landed: false };
+    discover('legend', k);
+    G.artQueue = {};
+    Sound.fx('ascend');
+  }
+  const cut = G.cut;
+  cut.t += dt;
+  if (!cut.landed && cut.t >= 2.62) {
+    cut.landed = true;
+    Sound.fx('crash');
+    const p = G.p,
+      k = cut.k;
+    G.bullets = G.bullets.filter((q) => q.kind !== 'dark');
+    for (const e of G.enemies) {
+      if (e.hp <= 0 || abs(e.x - p.x) > W * 0.7) continue;
+      hit(e, legends[k][5], sign(e.x - p.x));
+      if (k === 'tide' && e.type !== 'boss') e.stun = 1.6;
+      if (k === 'eclipse') e.mark = 8;
+    }
+    if (k === 'dawn') addEnergy(35);
+    if (k === 'mirror') G.ward = 1;
+    if (k === 'sky') {
+      purify(true);
+      heal(ceil(p.max * 0.15));
+    }
+  }
+  if (cut.t >= cutDuration) {
+    G.cut = null;
+    a.lock = 12;
+    G.p.immune = max(G.p.immune, 0.7);
+  }
+  return true;
+}
+
 const ENEMIES = {
   // hp, contact power, speed, height, attack trigger, anticipation
   slime: [34, 10, 39, 22, 60, 0.49],
@@ -109,6 +194,7 @@ function grantMark(k, announce = true) {
     delete G.marks[shortest];
   }
   G.marks[k] = time;
+  discover('mark', k);
   if (announce) float((bad ? '− ' : '+ ') + name, G.p.x, G.p.y - 66, bad ? '#ff808c' : '#80ffd3', 11);
 }
 function rewardMark(bad = false) {
@@ -300,14 +386,9 @@ function invoke(k, x = G.p.x) {
   G.formCD[k] = d[4];
   G.formCounts[k] = (G.formCounts[k] || 0) + 1;
   G.pulses.push({ k, x, n: 0, wait: 0.04 });
-  const lane = effects.filter((a) => a.formLabel && a.life > 0.18).length;
-  fx('text', G.p.x, G.p.y - 72 - 15 * (lane % 4), 0.74, d[5], {
-    text: d[0],
-    size: 11,
-    vx: 0,
-    vy: -26,
-    formLabel: true,
-  });
+  discover('form', k);
+  G.feed.unshift({ k, life: 2.25 });
+  G.feed.length = min(G.feed.length, 4);
 }
 function tickForms(dt) {
   for (const k in G.formCD) G.formCD[k] = max(0, G.formCD[k] - dt);
@@ -371,6 +452,7 @@ function useArt(key) {
     Sound.fx('heal');
   }
   G.cool[key] = arts[key][2];
+  discover('art', key);
   return true;
 }
 // Estimate sustained damage once on entry. New purchases, timed bursts and
@@ -382,6 +464,9 @@ function bossHealth() {
   return round(((potential * 0.82 + 16 + min(G.stage, 12) * 3) * 365) / 100) * 100;
 }
 function prepareBattle() {
+  G.awake ??= freshAwake();
+  G.feed ??= [];
+  recoverJournal(G);
   G.marks ??= {};
   G.cool ??= {};
   G.guard ??= 0;
@@ -446,6 +531,8 @@ function battleTick(dt) {
 function newRun() {
   const hp = 100 + meta.charms[0] * 10;
   G = {
+    awake: freshAwake(),
+    feed: [],
     marks: {},
     auto: false,
     cool: {},
@@ -783,6 +870,7 @@ function hit(e, mult = 1, dir = 1, melee = false) {
     Sound.fx(crit ? 'crit' : 'hit');
     addEnergy(7 + 3 * hasMark('flow') - 2 * hasMark('dull'));
     G.hits++;
+    G.awake.hits++;
     if (p.combo === 3) invoke('crescent', e.x);
     if (crit) invoke('shadow', e.x);
     if (G.hits % 20 === 0) invoke('edge');
@@ -792,6 +880,7 @@ function hit(e, mult = 1, dir = 1, melee = false) {
   G.longest = max(G.longest, G.streak);
   if (e.hp <= 0) {
     G.kills++;
+    discover('foe', heavy ? 'boss' + region() : e.type);
     G.xp += heavy ? 0 : (big ? 3 : 2) + hasMark('study');
     heal(skill('drain') * 2 + 5 * hasMark('drain'));
     addEnergy(6);
@@ -827,6 +916,7 @@ function hurt(dmg, dir) {
   const p = player();
   if (G.guard > 0 && !G.end && p.hp > 0) {
     G.guard = 0;
+    G.awake.blocks++;
     p.immune = max(p.immune, 0.65);
     addEnergy(20);
     Sound.fx('parry');
@@ -839,6 +929,7 @@ function hurt(dmg, dir) {
   if (p.dash > 0) {
     if (!p.perfect) {
       p.perfect = true;
+      G.awake.blocks++;
       invoke('echo');
       purify();
       p.cd *= 0.4;
@@ -1031,6 +1122,7 @@ function heroStep(dt, controls) {
           hit(e, 5.2 * (1 + 0.35 * hasMark('flame') - 0.2 * hasMark('ash')), sign(e.x - p.x));
           fx('bolt', e.x, e.y - 16, 0.46, '#78ffff');
         }
+      G.awake.casts++;
       invoke('fox');
       fx('ring', p.x, p.y - 18, 0.46, '#56efff', { r: 230 });
       flash = 0.25;
@@ -1270,6 +1362,8 @@ function beginArena(gate) {
 }
 function nextStage() {
   G.stage++;
+  G.awake = freshAwake();
+  G.feed = [];
   purify(true);
   G.oil = false;
   G.pulses = [];
@@ -1310,6 +1404,7 @@ function offer(exclude = []) {
 function learn(k) {
   const before = bonds.map((_, i) => bonded(i));
   G.skills[k] = skill(k) + 1;
+  discover('skill', k);
   bonds.forEach(([name, , , desc], i) => {
     if (!before[i] && bonded(i)) hint(name + ' · ' + desc, 3);
   });
@@ -1336,6 +1431,10 @@ function instructions() {
   }
 }
 function step(dt) {
+  if (G.cut) {
+    tickCut(dt);
+    return;
+  }
   const p = player();
   if (freeze > 0) {
     freeze -= dt;
@@ -1362,6 +1461,10 @@ function step(dt) {
     if (!G.end) changeMode('camp');
     return;
   }
+  if (tickCut(dt)) return;
+  G.awake.lock = max(0, G.awake.lock - dt);
+  while (G.feed.length && G.feed[G.feed.length - 1].life <= 0) G.feed.pop();
+  for (const notice of G.feed) notice.life -= dt;
   G.age += dt;
   tickMarks(dt);
   G.hintTime -= dt;

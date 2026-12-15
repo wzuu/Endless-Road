@@ -1495,3 +1495,149 @@ h2:after {
 .market h2 svg {
   display: inline-block;
 }
+.library {
+  position: absolute;
+  top: 10rem;
+  left: var(--left);
+  display: flex;
+  gap: 5rem;
+}
+.library button {
+  background: #1b152bd9;
+  border: 1rem solid #b68b63;
+  clip-path: var(--step);
+  padding: 0 6rem;
+  height: 22rem;
+  color: #ffe8b5;
+  font-size: 8rem;
+}
+.library svg {
+  width: 11rem;
+  height: 11rem;
+}
+#feed {
+  position: absolute;
+  left: var(--left);
+  top: 94rem;
+  pointer-events: none;
+}
+#feed div {
+  height: 18rem;
+  display: flex;
+  align-items: center;
+  gap: 4rem;
+  padding: 0 15rem 0 4rem;
+  margin-bottom: 2rem;
+  color: var(--ink);
+  border-left: 2rem solid var(--ink);
+  background: linear-gradient(90deg, #120f25ef 35%, transparent);
+  text-shadow: 0 1rem #140818;
+  font-size: 9rem;
+}
+#feed svg {
+  width: 12rem;
+  height: 12rem;
+}
+#play.cinema > :not([data-cmd='pause']) {
+  visibility: hidden;
+}
+.panel.pause,
+.panel.slots {
+  width: 361rem;
+}
+.pause .row:last-child {
+  gap: 7rem;
+}
+.pause .row .link + .link {
+  margin: 0;
+}
+.slots .line {
+  height: 40rem;
+  text-align: left;
+}
+.slots small {
+  display: block;
+  color: #cebbcc;
+}
+.slots .sub {
+  min-width: 44rem;
+  margin-left: 4rem;
+}
+.slots p {
+  margin: 6rem 0;
+}
+.panel.gallery {
+  width: 416rem;
+  padding: 10rem;
+}
+.gallery h2 {
+  margin-bottom: 5rem;
+}
+.gallery .tabs {
+  display: flex;
+  justify-content: center;
+  gap: 3rem;
+  margin-bottom: 4rem;
+}
+.gallery .sub {
+  min-width: 39rem;
+  padding: 0 7rem;
+}
+.gallery .row {
+  margin-top: 5rem;
+}
+.gallery .primary {
+  height: 23rem;
+}
+.gallery .sealGrid i {
+  width: 21rem;
+  flex: none;
+  color: #ffc350;
+}
+.gallery .sealGrid svg {
+  width: 16rem;
+  height: 16rem;
+}
+.gallery .unknown {
+  filter: grayscale(1);
+  opacity: 0.69;
+}
+.gallery .lit {
+  box-shadow: inset 1.5rem 0 #f3bb6d;
+}
+.gallery .sealGrid small {
+  font-size: 7.5rem;
+}
+.settings input {
+  width: 105rem;
+  height: 22rem;
+  accent-color: #ffc568;
+  cursor: pointer;
+}
+.settings output {
+  min-width: 28rem;
+  font: 700 10rem Arial;
+  color: #ffdc91;
+}
+#shareURL {
+  font: 11rem Arial;
+  user-select: text;
+  display: block;
+  margin: 10rem auto;
+  width: 95%;
+  padding: 5rem;
+}
+#stage:has(#play.cinema) #vignette {
+  opacity: 0.15;
+}
+.gallery .sealGrid canvas {
+  width: 34rem;
+  height: 28rem;
+  flex: none;
+}
+.gallery .sealGrid small {
+  line-height: 1.16;
+}
+#shareURL {
+  -webkit-user-select: text;
+}

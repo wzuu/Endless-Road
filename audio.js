@@ -3,6 +3,8 @@
   'use strict';
   let ctx, output, music, effects, hall, air, warm, reed;
   let mode = 'title',
+    musicLevel = 1,
+    fxLevel = 1,
     musicOn = true,
     effectsOn = true,
     step = 0,
@@ -307,8 +309,8 @@
 
   function updateMix() {
     if (!ctx) return;
-    fade(music, musicOn && scores[mode] ? (mode === 'boss' ? 0.61 : 0.78) : 0, 0.07);
-    fade(effects, effectsOn ? 0.72 : 0, 0.008);
+    fade(music, musicOn && scores[mode] ? musicLevel * (mode === 'boss' ? 0.61 : 0.78) : 0, 0.07);
+    fade(effects, effectsOn ? fxLevel * 0.72 : 0, 0.008);
     fade(output, document.hidden ? 0 : 0.92);
   }
   function scene(name) {
@@ -328,7 +330,9 @@
     next = 0;
     updateMix();
   }
-  function set(musicEnabled, effectsEnabled) {
+  function set(musicEnabled, effectsEnabled, ml = 1, el = 1) {
+    musicLevel = ml;
+    fxLevel = el;
     musicOn = !!musicEnabled;
     effectsOn = !!effectsEnabled;
     updateMix();
@@ -401,6 +405,17 @@
     const clang = (midi, level, length) => bell(out, t, midi, level, length);
     const sweep = (lo, hi, volume, length) => tone(out, t, lo * r, hi * r, volume, length, 0.003, warm);
     const thud = (speed, level) => play(out, 'drum', t, speed * r, level, 0.33);
+    if (name === 'ascend') {
+      wind(out, t, 90, 2800, 0.24, 1.9, 0.45);
+      [50, 57, 62, 69, 74, 81].forEach((m, i) => bell(out, t + i * 0.17, m, 0.15, 1.4));
+      return;
+    }
+    if (name === 'crash') {
+      thud(0.54, 0.88);
+      sweep(156, 27, 0.42, 0.8);
+      wind(out, t, 3500, 100, 0.42, 1);
+      return;
+    }
     const cue = cues[name];
     if (cue) {
       const [notes, interval, volume] = cue;

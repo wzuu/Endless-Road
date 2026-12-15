@@ -8,6 +8,8 @@ const initial = {
   bosses: 0,
   combo: 0,
   charms: [0, 0, 0, 0],
+  musicVol: 80,
+  sfxVol: 85,
   music: true,
   sfx: true,
   shake: true,
@@ -94,7 +96,7 @@ function finish() {
   changeMode('over');
 }
 function audioSettings() {
-  Sound.set(meta.music && !meta.muted, meta.sfx && !meta.muted);
+  Sound.set(meta.music && !meta.muted, meta.sfx && !meta.muted, meta.musicVol / 100, meta.sfxVol / 100);
   $('[data-cmd="mute"]').innerHTML = icon(meta.muted || (!meta.music && !meta.sfx) ? 'off' : 'on');
 }
 function fullscreenIcon() {
@@ -152,7 +154,7 @@ function embark(fresh = false) {
     prepareBattle();
     G.cam = G.arena ? G.stage * L + GATE + 40 - W / 2 : G.p.x - W * 0.28;
     if (G.fallen) reviveHere();
-    if (checkpoint.mode === 'run') G.p.immune = max(G.p.immune, 0.75);
+    if (checkpoint.mode === 'run' && !G.cut) G.p.immune = max(G.p.immune, 0.75);
     changeMode(checkpoint.mode);
   } else {
     effects = [];
@@ -381,7 +383,7 @@ function markHud() {
   const el = $('#markBar'),
     ids = Object.keys(G.marks);
   const items = relics();
-  const stamp = items.join('/') + '|' + ids.map((k) => k + ceil(G.marks[k])).join('/');
+  const stamp = G.paid.join(',') + items.join('/') + '|' + ids.map((k) => k + ceil(G.marks[k])).join('/');
   if (el.dataset.stamp === stamp) return;
   el.dataset.stamp = stamp;
   el.innerHTML = ids.length ? ids.map((k) => sealIcon(k, G.marks[k])).join('') : icon('book') + ' 状态';
@@ -477,6 +479,216 @@ function formPanel() {
   );
 }
 
+recoverJournal(checkpoint?.state);
+const slotKey = (i) => KEY + '-slot-' + i;
+let slots = [null, null, null],
+  pending,
+  category = 0,
+  folio = 0;
+for (let i = 0; i < 3; i++) {
+  try {
+    const item = JSON.parse(localStorage.getItem(slotKey(i)));
+    if (item?.run?.state?.p) slots[i] = item;
+  } catch {}
+}
+function slotPanel() {
+  return panelTitle(
+    '游戏存档',
+    slots
+      .map((item, i) => {
+        const r = item?.run.state;
+        const info = r
+          ? '第 ' + (r.stage + 1) + ' 境 · Lv.' + r.level + ' · ' + floor(max(0, r.far - 100) / 10) + ' m'
+          : '空存档';
+        return lineRow(
+          '<div>存档 ' +
+            (i + 1) +
+            '　' +
+            info +
+            '<small>' +
+            (item ? new Date(item.date).toLocaleString('zh-CN', { hour12: false }) : '尚未保存') +
+            '</small></div>',
+          '<div>' +
+            btn('write' + i, item ? '覆盖' : '保存', 'sub', checkpoint ? '' : 'disabled') +
+            btn('read' + i, '读取', 'sub active', item ? '' : 'disabled') +
+            '</div>',
+        );
+      })
+      .join('') +
+      '<p>手动存档保存在当前浏览器，独立于自动续玩。</p>' +
+      row(btn('back', '返回'), btn('fresh', '新旅程', 'primary')),
+  );
+}
+function slotCommand(cmd) {
+  if (/^(read|write)[0-2]$/.test(cmd) || cmd === 'fresh') {
+    pending = cmd;
+    if (cmd.startsWith('write') && !slots[+cmd.at(-1)]) slotCommand('acceptSlot');
+    else show('confirmSlot');
+    return;
+  }
+  if (cmd !== 'acceptSlot' || !pending) return;
+  const i = +pending.at(-1),
+    op = pending;
+  pending = null;
+  if (op.startsWith('write')) {
+    if (!checkpoint) return;
+    try {
+      const raw = JSON.stringify({ date: Date.now(), bank: meta.bank, run: checkpoint });
+      localStorage.setItem(slotKey(i), raw);
+      slots[i] = JSON.parse(raw);
+      show('slots');
+      toast('已保存至存档 ' + (i + 1));
+    } catch {
+      show('slots');
+      toast('保存失败，请检查浏览器存储空间');
+    }
+    return;
+  }
+  if (op === 'fresh') {
+    if (checkpoint) {
+      G = checkpoint.state;
+      tally();
+    }
+    checkpoint = null;
+    embark(true);
+    return;
+  }
+  const snapshot = JSON.parse(JSON.stringify(slots[i]));
+  meta.bank = snapshot.bank;
+  meta.charms = [...snapshot.run.state.charms];
+  checkpoint = snapshot.run;
+  effects = [];
+  freeze = flash = shake = 0;
+  embark();
+}
+const foes = {
+  slime: ['青团妖', 'drop', '贴地跳跃'],
+  bat: ['暮翼蝠', 'wing', '空中突袭'],
+  oni: ['赤角鬼', 'axe', '近身重击'],
+  mage: ['幽灯术士', 'fire', '远程飞弹'],
+};
+lords.forEach((name, i) => (foes['boss' + i] = [name, ['thorn', 'snow', 'sun'][i], regions[i] + ' · 首领']));
+const collections = [
+  ['技能', 'skill', abilities, 4],
+  ['主动', 'art', arts, 3],
+  ['剑技', 'form', forms, 2],
+  ['奥义', 'legend', legends, 3],
+  ['增益', 'mark', blessings, 3],
+  ['减益', 'mark', afflictions, 3],
+  ['妖录', 'foe', foes, 2],
+];
+function gallery() {
+  const [title, type, entries, desc] = collections[category],
+    keys = Object.keys(entries),
+    pages = ceil(keys.length / 8);
+  const count = (k) => meta.journal?.[type + '/' + k] || 0;
+  const tabs = collections
+    .map(([label], i) => btn('tab' + i, label, 'sub' + (i === category ? ' active' : '')))
+    .join('');
+  const cells = keys
+    .slice(folio * 8, folio * 8 + 8)
+    .map((k) => {
+      const data = entries[k],
+        n = count(k);
+      const info = type === 'legend' ? data[3] + ' · ' + data[4] : data[desc];
+      const portrait =
+        type === 'foe'
+          ? '<canvas width="96" height="80" data-foe="' + k + '"></canvas>'
+          : '<i>' + icon(data[1]) + '</i>';
+      const current = checkpoint?.state.awake;
+      const progress =
+        type === 'legend' && current
+          ? current.used[k]
+            ? '本境已释放'
+            : {
+                tide: current.hits + '/12',
+                mirror: current.blocks + '/3',
+                dawn: current.casts + '/3',
+                eclipse: current.hits + '/48',
+                sky: '首领战',
+              }[k]
+          : '';
+      return `<div class="${n ? 'lit' : 'unknown'}">${portrait}<div><strong>${data[0]}</strong>　${n ? (type === 'foe' ? '击败 ' : '记录 ') + n + ' 次' : '未收集'}　${progress}<small>${info}</small></div></div>`;
+    })
+    .join('');
+  return panelTitle(
+    '收藏图鉴　' + keys.filter(count).length + ' / ' + keys.length,
+    '<div class="tabs">' +
+      tabs +
+      '</div><div class="sealGrid">' +
+      cells +
+      '</div>' +
+      row(
+        pages > 1 ? btn('prevLeaf', '上一页') : '',
+        btn('back', '返回', 'primary'),
+        pages > 1 ? btn('nextLeaf', '下一页 ' + (folio + 1) + '/' + pages) : '',
+      ),
+  );
+}
+const publicURL = 'https://wzuu.github.io/Endless-Road/';
+async function shareGame() {
+  const d = max(0, floor(((checkpoint?.state.far || 100) - 100) / 10));
+  const text = d
+    ? '我在《无尽之路》走了 ' + d + ' 米，你能走多远？'
+    : '一起踏上《无尽之路》，体验横版像素冒险！';
+  if (navigator.share)
+    try {
+      await navigator.share({ title: '无尽之路', text, url: publicURL });
+      return;
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+    }
+  try {
+    await navigator.clipboard.writeText(text + ' ' + publicURL);
+    toast('试玩链接已复制');
+  } catch {
+    show('shareLink');
+    $('#shareURL').select();
+  }
+}
+function volumeRow(key, name) {
+  const value = meta[key + 'Vol'];
+  return lineRow(
+    name,
+    `<input type="range" min="0" max="100" step="1" value="${value}" aria-label="${name}音量" data-volume="${key}"><output>${value}%</output>` +
+      btn(key, meta[key] && !meta.muted ? '开' : '关', 'sub'),
+  );
+}
+panel.addEventListener('input', (e) => {
+  const k = e.target.dataset.volume;
+  if (!k) return;
+  meta[k + 'Vol'] = Number(e.target.value);
+  if (meta.muted) {
+    meta.music = meta.sfx = false;
+    meta.muted = false;
+  }
+  meta[k] = meta[k + 'Vol'] > 0;
+  e.target.nextElementSibling.textContent = meta[k + 'Vol'] + '%';
+  for (const key of ['music', 'sfx'])
+    panel.querySelector('[data-cmd="' + key + '"]').textContent = meta[key] ? '开' : '关';
+  audioSettings();
+  save();
+});
+panel.addEventListener('change', (e) => {
+  if (e.target.dataset.volume === 'sfx') Sound.fx('gem');
+});
+function feedHUD() {
+  play.classList.toggle('cinema', !!G.cut);
+  const feed = $('#feed'),
+    stamp = G.feed.map((n) => n.k).join(',');
+  if (feed.dataset.stamp !== stamp) {
+    feed.dataset.stamp = stamp;
+    feed.innerHTML = G.feed
+      .map(({ k }) => '<div style="--ink:' + forms[k][5] + '">' + icon(forms[k][1]) + forms[k][0] + '</div>')
+      .join('');
+  }
+  G.feed.forEach(({ life }, i) => {
+    const alpha = clamp(min(life * 2.7, (2.25 - life) * 7), 0, 1);
+    feed.children[i].style.opacity = alpha;
+    feed.children[i].style.transform = 'translateX(' + -15 * (1 - alpha) + 'rem)';
+  });
+}
+
 function show(to) {
   home.inert = Boolean(to);
   if (!to) {
@@ -542,19 +754,44 @@ function show(to) {
           row(
             btn('shrine', '御守神社', 'link'),
             btn('forms', '被动剑谱', 'link'),
-            btn('help', '操作指南', 'link'),
+            btn('gallery', '收藏图鉴', 'link'),
+            btn('share', '分享', 'link'),
             btn('settings', '游戏设置', 'link'),
-            btn('quit', '结束本局', 'link'),
+            btn('slots', '游戏存档', 'link'),
           ),
         false,
       );
       break;
-    case 'quit':
+    case 'slots':
+      html = slotPanel();
+      break;
+    case 'gallery':
+      html = gallery();
+      break;
+    case 'shareLink':
       html = panelTitle(
-        '结束旅程',
-        '<p>确认后将清除本局进度，保留金币和御守。</p>' +
-          row(btn('back', '取消'), btn('abandon', '确认结束', 'primary')),
-        false,
+        '分享游戏',
+        '<p>复制以下试玩链接</p><input id="shareURL" readonly value="' +
+          publicURL +
+          '">' +
+          row(btn('back', '返回')),
+      );
+      break;
+    case 'confirmSlot':
+      html = panelTitle(
+        pending === 'fresh'
+          ? '开启新旅程'
+          : pending.startsWith('write')
+            ? '覆盖存档 ' + (+pending.at(-1) + 1)
+            : '读取存档 ' + (+pending.at(-1) + 1),
+        '<p>' +
+          (pending === 'fresh'
+            ? '将替换自动续玩进度，保留金币、御守和手动存档。'
+            : pending.startsWith('write')
+              ? '该槽位的旧进度将被当前进度替换。'
+              : '自动续玩进度、金币和御守将回到存档时刻。收藏和设置保留。') +
+          '</p>' +
+          row(btn('back', '取消'), btn('acceptSlot', '确认', 'primary')),
       );
       break;
     case 'over':
@@ -591,7 +828,7 @@ function show(to) {
           ]
             .map(([a, b]) => lineRow(a, '<b>' + b + '</b>'))
             .join('') +
-          (current ? row(btn('quit', '结束本局'), btn('start', '继续旅程', 'primary')) : ''),
+          (current ? row(btn('slots', '游戏存档'), btn('start', '继续旅程', 'primary')) : ''),
       );
       break;
     }
@@ -601,16 +838,14 @@ function show(to) {
     case 'settings':
       html = panelTitle(
         '游戏设置',
-        [
-          ['music', '背景音乐'],
-          ['sfx', '动作音效'],
-          ['shake', '画面震动'],
-        ]
-          .map(([key, name]) => {
-            const on = meta[key] && (key === 'shake' || !meta.muted);
-            return lineRow(name, btn(key, on ? '开' : '关', 'sub' + (on ? ' active' : '')));
-          })
-          .join('') +
+        volumeRow('music', '背景音乐') +
+          volumeRow('sfx', '动作音效') +
+          [['shake', '画面震动']]
+            .map(([key, name]) => {
+              const on = meta[key] && (key === 'shake' || !meta.muted);
+              return lineRow(name, btn(key, on ? '开' : '关', 'sub' + (on ? ' active' : '')));
+            })
+            .join('') +
           (!$('.fullscreen').hidden ? lineRow('全屏显示', btn('full', '切换')) : '') +
           '<p style="margin-top:9rem">' +
           (storage ? '旅程进度自动保存在当前浏览器' : '存储不可用，进度仅保留在本页') +
@@ -667,11 +902,24 @@ function show(to) {
   panel.className = 'panel ' + (page === 'shrine' ? 'shop' : page === 'help' ? 'guide' : page);
   if (page === 'level' || page === 'camp') html += choiceTools();
   panel.innerHTML = html;
+  for (const el of panel.querySelectorAll('canvas[data-foe]')) {
+    const key = el.dataset.foe,
+      isLord = key.startsWith('boss'),
+      ctx = el.getContext('2d');
+    ctx.translate(48, 74);
+    const zoom = isLord ? 1 : key === 'slime' ? 2.6 : 1.55;
+    ctx.scale(zoom, zoom);
+    Actors.enemy(ctx, isLord ? 'boss' : key, 0, 0, 1, 'idle', 0, 0, isLord ? +key.at(-1) : 0);
+  }
   if (G?.auto && (page === 'level' || page === 'camp'))
     panel.querySelector('[data-cmd="' + suggested + '"]').classList.add('preferred');
   overlay.hidden = false;
 }
 function back() {
+  if (page === 'confirmSlot') {
+    show('slots');
+    return;
+  }
   if (page === 'market' || page === 'marks') {
     changeMode('run');
     return;
@@ -692,7 +940,7 @@ function back() {
     show(mode);
     return;
   }
-  show(page === 'quit' ? 'record' : '');
+  show('');
 }
 function pause() {
   if (mode !== 'run' || G.fallen || G.end) return;
@@ -700,6 +948,32 @@ function pause() {
 }
 function command(cmd) {
   if (confirming) return;
+  if (cmd === 'share') {
+    shareGame();
+    return;
+  }
+  if (cmd === 'slots' || cmd === 'gallery') {
+    category = folio = 0;
+    show(cmd);
+    return;
+  }
+  if (page === 'slots' || page === 'confirmSlot') {
+    if (cmd !== 'back') {
+      slotCommand(cmd);
+      return;
+    }
+  }
+  if (page === 'gallery' && cmd !== 'back') {
+    if (cmd.startsWith('tab')) {
+      category = +cmd.at(-1);
+      folio = 0;
+    } else {
+      const pages = ceil(Object.keys(collections[category][2]).length / 8);
+      folio = (folio + pages + (cmd === 'nextLeaf' ? 1 : -1)) % pages;
+    }
+    show('gallery');
+    return;
+  }
   if (['marks', 'prevBook', 'nextBook'].includes(cmd)) {
     pause();
     if (mode === 'pause') {
@@ -765,6 +1039,8 @@ function command(cmd) {
     case 'mute':
       if (!meta.music && !meta.sfx) {
         meta.music = meta.sfx = true;
+        meta.musicVol ||= 75;
+        meta.sfxVol ||= 75;
         meta.muted = false;
       } else meta.muted = !meta.muted;
       audioSettings();
@@ -782,6 +1058,7 @@ function command(cmd) {
         meta.music = meta.sfx = false;
       }
       meta[cmd] = !meta[cmd];
+      if (cmd !== 'shake' && meta[cmd] && !meta[cmd + 'Vol']) meta[cmd + 'Vol'] = 75;
       audioSettings();
       save();
       show('settings');
@@ -803,10 +1080,6 @@ function command(cmd) {
       changeMode('title');
       fade();
       break;
-    case 'abandon':
-      if (!G) G = checkpoint.state;
-      finish();
-      break;
     case 'back':
       back();
       break;
@@ -814,7 +1087,6 @@ function command(cmd) {
     case 'record':
     case 'settings':
     case 'help':
-    case 'quit':
       show(cmd);
       break;
     case 'tonic':
@@ -903,6 +1175,7 @@ for (const name of [
   ui[name] = $(name);
 const autoButton = $('#auto');
 function hud() {
+  feedHUD();
   markHud();
   setText(autoButton.querySelector('span'), G.auto ? '自动中' : '自动战斗');
   autoButton.classList.toggle('enabled', !!G.auto);
@@ -974,6 +1247,7 @@ function updateInput() {
   nub.style.transform = 'translate(' + round(input.x * 14) + 'rem,' + round(stickY * 14) + 'rem)';
 }
 function press(k) {
+  if (G.cut) return;
   manual();
   if (arts[k]) {
     if (G.cool[k] > 0) hint(arts[k][0] + '冷却中', 0.8);
@@ -1067,7 +1341,7 @@ window.addEventListener('keydown', (e) => {
   touchMode = false;
   const key = e.code;
   Sound.start();
-  if (confirming) return;
+  if (confirming || (G?.cut && mode === 'run' && !['Escape', 'KeyP'].includes(key))) return;
   if (key === 'KeyV' && mode === 'run') {
     command('marks');
     return;
@@ -1094,7 +1368,10 @@ window.addEventListener('keydown', (e) => {
         'settings',
         'record',
         'help',
-        'quit',
+        'slots',
+        'gallery',
+        'shareLink',
+        'confirmSlot',
         'profile',
         'skills',
         'market',

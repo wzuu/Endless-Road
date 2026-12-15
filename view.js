@@ -378,8 +378,8 @@ function renderRun() {
   }
   G.enemies.forEach(enemyView);
   G.bullets.forEach(bulletView);
-  heroView(p);
-  for (const a of effects) effectView(a);
+  if (!G.cut) heroView(p);
+  if (!G.cut) for (const a of effects) effectView(a);
   c.restore();
   wind(b, G.age, cam, false);
   if (flash > 0) {
@@ -392,4 +392,5 @@ function renderRun() {
     rect(0, 0, W, H, '#ed1f20');
     c.globalAlpha = 1;
   }
+  if (G.cut) vision();
 }
