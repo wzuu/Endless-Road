@@ -287,6 +287,12 @@ function profile() {
       '</p><div class="numbers">' +
       info.map(([k, v]) => '<span>' + k + '<b>' + v + '</b></span>').join('') +
       '</div>' +
+      '<div class="training">' +
+      Object.entries(attributes).map(([k, [title, effect, limit]]) => {
+        const capped = G[k] >= limit;
+        return btn('stat-' + k, title + ' ' + G[k] + (limit ? '/' + limit : '') + (capped ? ' 满' : ' ＋') +
+          '<small>' + effect + '</small>', 'train', G.points && !capped ? '' : 'disabled');
+      }).join('') + '</div>' +
       (fate().pilot ? '<div class="plans">' +
       styles
         .map(([name, glyph], i) =>
@@ -376,7 +382,7 @@ function tickChoice(dt) {
     );
 }
 
-let bookPage = 0;
+let bookPage = 0, markPage = 0;
 function sealIcon(k, seconds) {
   const [name, glyph, time] = sealsBook[k];
   return `<i class="sigil ${afflictions[k] ? 'curse' : G.paid.includes(k) ? 'paid' : ''}" title="${name}" style="--pct:${(100 * seconds) / time}%">${icon(glyph)}<b>${ceil(seconds)}</b></i>`;
@@ -441,15 +447,17 @@ function markPanel() {
   const pool = bookPage > 4 ? afflictions : blessings;
   const start = ((bookPage - 1) % 4) * 8;
   const ids = bookPage ? Object.keys(pool).slice(start, start + 8) : Object.keys(G.marks);
-  const title = bookPage ? (bookPage > 4 ? '减益' : '增益') + '图鉴 · ' + bookPage + ' / 7' : '当前状态';
-  const entries = ids
+  const pages = ceil(ids.length / 8);
+  if (!bookPage && markPage >= pages) markPage = 0;
+  const title = bookPage ? (bookPage > 4 ? '减益' : '增益') + '图鉴 · ' + bookPage + ' / 7' : '当前状态' + (pages > 1 ? ' · ' + (markPage + 1) + ' / ' + pages : '');
+  const entries = (bookPage ? ids : ids.slice(markPage * 8, markPage * 8 + 8))
     .map((k) => {
       const [name, , time, desc] = sealsBook[k];
       return `<div>${sealIcon(k, bookPage ? time : G.marks[k])}<div><strong>${name}</strong> · ${afflictions[k] ? '减益' : G.paid.includes(k) ? '已购' : '增益'}<small>${desc}</small></div></div>`;
     })
     .join('');
   const guide = bookPage
-    ? '数字为持续秒数 · 增益最多五种，减益最多两种'
+    ? '数字为剩余秒数 · 随机增益最多五种，已购增益独立计算'
     : '未装狐火时，满灵力抵挡一次攻击　·　上挑起手可招架';
   const extra =
     !bookPage && playerStates().length
@@ -469,39 +477,39 @@ function markPanel() {
       '</p>' +
       (bookPage
         ? row(btn('prevBook', '上一页'), btn('marks', '当前状态', 'primary'), btn('nextBook', '下一页'))
-        : row(btn('nextBook', '状态图鉴'), btn('resume', '继续旅程', 'primary'))),
+        : row(pages > 1 ? btn('moreMarks', '下一页') : '', btn('nextBook', '状态图鉴'), btn('resume', '继续旅程', 'primary'))),
   );
 }
 
 let stall = 0;
 function marketPanel() {
-  const tabs = stalls
-    .map(([title], i) => btn('stall' + i, title, 'sub' + (i === stall ? ' active' : '')))
-    .join('');
-  const cells = Object.keys(stalls[stall][1])
-    .map((k) => {
-      const [name, , time, desc] = blessings[k],
-        cost = prices[k],
-        left = G.marks[k];
-      const label = left ? (G.paid.includes(k) ? '已购' : '生效中') : icon('coin') + cost;
-      return `<div>${sealIcon(k, left || time)}<div><strong>${name}</strong> · ${ceil(left || time)} 秒<small>${desc}</small></div>${btn('order-' + k, label, 'sub' + (!left && meta.bank >= cost ? ' active' : ''), left || meta.bank < cost || G.paid.length >= 2 ? 'disabled' : '')}</div>`;
-    })
-    .join('');
-  const note = G.paid.length
-    ? G.paid.map((k) => blessings[k][0] + ' ' + ceil(G.marks[k]) + '秒').join('　')
-    : '购买即生效，随机奖励不会替换已购增益';
+  const tabs = stalls.map(([title], i) =>
+    btn('stall' + i, title + ' ' + stallCount(i) + '/' + stallLimit(), 'sub' + (i === stall ? ' active' : '')),
+  ).join('');
+  const full = stallCount(stall) >= stallLimit();
+  const cells = Object.keys(stalls[stall][1]).map((k) => {
+    const [name, , time, desc] = blessings[k], cost = prices[k], left = G.marks[k];
+    const auto = G.orders.includes(k);
+    const status = left ? (G.paid.includes(k) ? '已购' : '奖励') : auto ? '待购' : '';
+    const canBuy = !left && !full && meta.bank >= cost;
+    return '<div>' + sealIcon(k, left || time) +
+      '<div><strong>' + name + '</strong> ' + status + '<small>' + desc + '</small></div>' +
+      btn('order-' + k, icon('coin') + cost, 'sub' + (canBuy ? ' active' : ''), canBuy ? '' : 'disabled') +
+      btn('autoBuy-' + k, auto ? '自动 ✓' : '自动', 'sub repeat', 'aria-label="' + name + '自动购买" aria-pressed="' + auto + '"') +
+      '</div>';
+  }).join('');
+  const contract = G.contract > 0;
+  const label = contract ? (G.renew ? '停止续费' : '恢复续费') : '签约扩容';
+  const note = contract
+    ? '全类契约 · 剩 ' + ceil(G.contract) + ' 秒 · ' + (G.renew ? '到期自动扣 10 金币' : '到期停止续费')
+    : '全类契约 · 每类 2 → 4 格 · 签约扣 10 金币，每 5 分钟自动续费';
   return panelTitle(
     '增益商店　' + icon('coin') + ' ' + meta.bank,
-    '<div class="tabs">' +
-      tabs +
-      '</div><div class="sealGrid">' +
-      cells +
-      '</div><p>已购 ' +
-      G.paid.length +
-      ' / 2　' +
-      note +
-      '</p>' +
-      row(btn('shrine', '永久御守'), btn('resume', '继续旅程', 'primary')),
+    '<div class="tabs">' + tabs + '</div><div class="sealGrid">' + cells +
+    '</div><div class="deal">' + note +
+    btn('contract', label, 'sub active', contract || meta.bank >= contractCost ? '' : 'disabled') +
+    '</div><p>每份持续 5 分钟 · 开启自动即尝试购买，到期按开启顺序补购</p>' +
+    row(btn('shrine', '永久御守'), btn('resume', '继续旅程', 'primary')),
   );
 }
 function formPanel() {
@@ -791,8 +799,7 @@ function skillPanel(draft) {
       slots +
       '</div><div class="training">' +
       train('lift', '上挑 Lv.' + G.ranks.lift, G.ranks.lift >= 5) +
-      train('strength', '力量 ' + G.strength + ' · 攻击 +2.5%') +
-      train('vitality', '体魄 ' + G.vitality + ' · 体力 +6') +
+      btn('profile', '角色加点 · 力量 / 体魄 / 身法 / 迅击 / 坚韧', 'train statLink') +
       '</div><p>先选槽位再装配　·　每级冷却 −6%，狐火每级增伤 12%</p>';
   return `<div class="studyHead"><strong>${draft ? '首领传承' : '剑技修行'}</strong><span>属性点 ${G.points}　可习得 ${G.lessons}</span>${draft ? '' : btn('resume', '继续战斗', 'mount') + btn('back', icon('close'), 'tool', 'aria-label="返回"')}</div>
  <div class="schools">${tabs}</div><div class="artRows" style="--tone:${tint}">${rows}</div>${footer}`;
@@ -1186,9 +1193,15 @@ function command(cmd) {
     show('gallery');
     return;
   }
+  if (page === 'marks' && cmd === 'moreMarks') {
+    markPage++;
+    show('marks');
+    return;
+  }
   if (['marks', 'prevBook', 'nextBook'].includes(cmd)) {
     pause();
     if (mode === 'pause') {
+      markPage = 0;
       bookPage = cmd === 'marks' ? 0 : cmd === 'nextBook' ? (bookPage % 7) + 1 : ((bookPage + 5) % 7) + 1;
       show('marks');
     }
@@ -1212,13 +1225,23 @@ function command(cmd) {
     show('market');
     return;
   }
-  if (page === 'market' && cmd.startsWith('order-')) {
-    const k = cmd.slice(6);
-    if (buyMark(k)) {
-      Sound.fx('buy');
+  if (page === 'profile' && cmd.startsWith('stat-')) {
+    if (train(cmd.slice(5))) {
+      Sound.fx('gem');
       save();
-      show('market');
+      show('profile');
     }
+    return;
+  }
+  if (page === 'market' && (cmd === 'contract' || /^(order|autoBuy)-/.test(cmd))) {
+    if (cmd === 'contract') {
+      if (G.contract > 0) G.renew = !G.renew;
+      else if (signContract()) fillOrders();
+    } else if (cmd.startsWith('autoBuy-')) toggleOrder(cmd.slice(8));
+    else if (!buyMark(cmd.slice(6))) return;
+    Sound.fx('buy');
+    save();
+    show('market');
     return;
   }
   Sound.start();
@@ -1404,6 +1427,7 @@ function activeTraits(e) {
       .filter((k) => e[k] > 0)
       .map((k) => combatStates[k]),
   ];
+  if (e.scale < 1) list.push(['初途', 'feather', '生命与伤害降低 ' + round((1 - e.scale) * 100) + '%']);
   if (e.phase >= 2) list.push(lordTraits[3]);
   if (e.phase >= 3) list.push(lordTraits[4]);
   if (e.mark > 0) list.push(lordTraits[5]);
@@ -1443,7 +1467,7 @@ function hud() {
     );
     bar('#boss .bar>div', e.hp / e.max);
     const traits = ui['#traits'],
-      stamp = region() + '-' + e.phase + '-' + (e.mark > 0) + '-' + (e.armor > 0);
+      stamp = e.scale + '-' + region() + '-' + e.phase + '-' + (e.mark > 0) + '-' + (e.armor > 0);
     if (traits.dataset.stamp !== stamp) {
       traits.dataset.stamp = stamp;
       traits.innerHTML = activeTraits(e)

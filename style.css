@@ -698,6 +698,7 @@ h1 img {
 }
 /* Menus */
 #overlay {
+  grid-template-columns: minmax(0, 1fr);
   background: #0d0a20a1;
   display: grid;
   grid-template-rows: minmax(0, 1fr);
@@ -2079,3 +2080,48 @@ h2:after {
   color: #ffde92;
   background: #27192dec;
 }
+
+.panel.profile {
+  width: 380rem;
+  padding: 10rem 14rem;
+}
+.profile h2, .profile .numbers { margin-block: 4rem; }
+.profile .train {
+  flex-direction: column;
+  height: 30rem;
+  color: #ffda84;
+  gap: 1rem;
+}
+.profile .train small { color: #e2d7ee; font-size: 7.5rem; }
+.profile .train:disabled { opacity: .8; }
+.profile .row { margin-top: 5rem; }
+.training .statLink { flex: 2; color: #ffe193; }
+.panel.market { width: 450rem; max-width: none; scale: min(var(--fit), var(--pad)); padding: 6rem 9rem; }
+.market .sealGrid button {
+  min-width: 29rem;
+  height: 23rem;
+  padding: 0 2rem;
+}
+.market .sealGrid .repeat { min-width: 32rem; }
+.market .repeat[aria-pressed=true] {
+  background: #18504e;
+  color: #96ffda;
+  box-shadow: inset 0 0 0 1rem #57c9a9;
+}
+.market .deal {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7rem;
+  margin-top: 4rem;
+  font-size: 8.5rem;
+  color: #ffdf97;
+}
+.market .deal button { height: 18rem; font-size: 8rem; }
+.market .sealGrid { min-height: 0; }
+.market .sealGrid > div { height: 30rem; }
+.market .tabs .sub { padding-inline: 8rem; font-size: 9rem; }
+.market .row button { height: 21rem; }
+.panel.traits { padding-block: 9rem; }
+.traits .line { padding-block: 0; }
+.traits .row { margin-top: 5rem; }

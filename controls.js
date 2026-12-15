@@ -203,7 +203,10 @@ function openShortcut(id) {
     if (mode !== 'pause') return;
   }
   if (id === 'gallery') category = folio = 0;
-  if (target === 'marks') bookPage = id === 'book' ? 1 : 0;
+  if (target === 'marks') {
+    markPage = 0;
+    bookPage = id === 'book' ? 1 : 0;
+  }
   if (target === 'profile') directProfile = fromGame;
   quickPage = fromGame ? target : '';
   show(target);

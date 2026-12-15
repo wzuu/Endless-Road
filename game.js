@@ -278,39 +278,40 @@ let G = null,
   flash = 0;
 const input = { x: 0, depth: 0, attack: false, jump: 0, dash: 0, cast: 0, strike: 0 };
 // Stable keys are also used in saved runs. Durations use simulation time.
+const blessingTime = 300;
 const blessings = {
-  blade: ['赤锋', 'sword', 26, '所有伤害提高 15%'],
-  tempo: ['疾刃', 'wind', 24, '普攻速度提高 18%'],
-  keen: ['慧眼', 'eye', 24, '暴击率提高 16 个百分点'],
-  iron: ['金身', 'shield', 22, '受到的伤害降低 20%'],
-  stride: ['逐风', 'dash', 22, '移动速度提高 15%'],
-  reach: ['长虹', 'bow', 25, '普攻距离增加 20'],
-  mist: ['雾隐', 'moon', 24, '闪避冷却缩短 25%'],
-  pulse: ['灵涌', 'ring', 22, '每秒获得 3 灵力'],
-  spring: ['甘露', 'plus', 20, '每秒恢复 1 体力'],
-  flow: ['凝气', 'drop', 25, '普攻命中额外获得 3 灵力'],
-  focus: ['明镜', 'clock', 24, '主动技能冷却速度提高 30%'],
-  flame: ['天狐', 'fire', 30, '狐火绝技伤害提高 35%'],
-  spark: ['雷心', 'bolt', 32, '天雷伤害提高 50%'],
-  wall: ['玄武', 'shell', 30, '镜返格挡窗口延长 1 秒'],
-  bloom: ['花信', 'flower', 35, '回春额外回复 15% 最大体力'],
-  cure: ['药师', 'heart', 28, '所有治疗量提高 30%'],
-  harvest: ['招财', 'coin', 20, '每枚拾取的金币额外获得 1 金币'],
-  magnet: ['引星', 'star', 25, '金币吸取距离增加 95'],
-  study: ['悟道', 'book', 28, '击败小怪额外获得 1 经验'],
-  drain: ['饮血', 'fang', 25, '每次击杀恢复 5 体力'],
-  surge: ['怒潮', 'wave', 25, '体力低于一半时伤害提高 30%'],
-  finish: ['破军', 'axe', 28, '对体力不足三成的敌人增伤 25%'],
-  echo: ['余响', 'bell', 25, '连击保持时间延长 2 秒'],
-  third: ['断岳', 'peak', 24, '第三段普攻伤害提高 35%'],
-  thorns: ['荆棘', 'thorn', 25, '受伤时反击附近敌人，造成 1.5 倍伤害'],
-  gale: ['流羽', 'feather', 24, '敌方飞弹移动速度降低 30%'],
-  soul: ['留火', 'sun', 28, '释放狐火后保留 20 灵力'],
-  grace: ['神佑', 'wing', 25, '受伤后无敌时间延长 0.4 秒'],
-  frost: ['寒印', 'snow', 26, '天雷易伤持续时间延长 3 秒'],
-  counter: ['回锋', 'turn', 28, '镜返反击伤害提高 60%'],
-  combo: ['乘势', 'go', 25, '达到 8 连击后伤害提高 20%'],
-  clean: ['净莲', 'lotus', 20, '免疫新减益'],
+  blade: ['赤锋', 'sword', blessingTime, '所有伤害提高 15%'],
+  tempo: ['疾刃', 'wind', blessingTime, '普攻速度提高 18%'],
+  keen: ['慧眼', 'eye', blessingTime, '暴击率提高 16 个百分点'],
+  iron: ['金身', 'shield', blessingTime, '受到的伤害降低 20%'],
+  stride: ['逐风', 'dash', blessingTime, '移动速度提高 15%'],
+  reach: ['长虹', 'bow', blessingTime, '普攻距离增加 20'],
+  mist: ['雾隐', 'moon', blessingTime, '闪避冷却缩短 25%'],
+  pulse: ['灵涌', 'ring', blessingTime, '每秒获得 3 灵力'],
+  spring: ['甘露', 'plus', blessingTime, '每秒恢复 1 体力'],
+  flow: ['凝气', 'drop', blessingTime, '普攻命中额外 +3 灵力'],
+  focus: ['明镜', 'clock', blessingTime, '技能冷却加速 30%'],
+  flame: ['天狐', 'fire', blessingTime, '狐火绝技伤害提高 35%'],
+  spark: ['雷心', 'bolt', blessingTime, '天雷伤害提高 50%'],
+  wall: ['玄武', 'shell', blessingTime, '镜返格挡窗口延长 1 秒'],
+  bloom: ['花信', 'flower', blessingTime, '回春多恢复 15% 体力'],
+  cure: ['药师', 'heart', blessingTime, '所有治疗量提高 30%'],
+  harvest: ['招财', 'coin', blessingTime, '拾取每枚金币额外 +1'],
+  magnet: ['引星', 'star', blessingTime, '金币吸取距离增加 95'],
+  study: ['悟道', 'book', blessingTime, '击败小怪额外获得 1 经验'],
+  drain: ['饮血', 'fang', blessingTime, '每次击杀恢复 5 体力'],
+  surge: ['怒潮', 'wave', blessingTime, '半血以下增伤 30%'],
+  finish: ['破军', 'axe', blessingTime, '敌血低于 30% 时增伤 25%'],
+  echo: ['余响', 'bell', blessingTime, '连击保持时间延长 2 秒'],
+  third: ['断岳', 'peak', blessingTime, '第三段普攻伤害提高 35%'],
+  thorns: ['荆棘', 'thorn', blessingTime, '受击反击近敌 1.5 倍伤害'],
+  gale: ['流羽', 'feather', blessingTime, '敌方飞弹减速 30%'],
+  soul: ['留火', 'sun', blessingTime, '释放狐火后保留 20 灵力'],
+  grace: ['神佑', 'wing', blessingTime, '受击无敌延长 0.4 秒'],
+  frost: ['寒印', 'snow', blessingTime, '天雷易伤持续时间延长 3 秒'],
+  counter: ['回锋', 'turn', blessingTime, '镜返反击伤害提高 60%'],
+  combo: ['乘势', 'go', blessingTime, '达到 8 连击后伤害提高 20%'],
+  clean: ['净莲', 'lotus', blessingTime, '免疫新减益'],
 };
 const afflictions = {
   weak: ['衰竭', 'sword', 9, '所有伤害降低 12%'],
@@ -335,15 +336,13 @@ const afflictions = {
 const sealsBook = { ...blessings, ...afflictions };
 const afflicted = () => Object.keys(G.marks).some((k) => afflictions[k]);
 const hasMark = (k) => (G.marks[k] ? 1 : 0);
-function grantMark(k, announce = true) {
+function grantMark(k, announce = true, purchased = false) {
   const bad = !!afflictions[k];
   if (bad && hasMark('clean')) return;
   const [name, , time] = sealsBook[k];
-  const group = Object.keys(G.marks).filter((id) => !!afflictions[id] === bad);
-  if (!hasMark(k) && group.length >= (bad ? 2 : 5)) {
-    const shortest = group
-      .filter((id) => !G.paid.includes(id))
-      .reduce((a, b) => (G.marks[a] <= G.marks[b] ? a : b));
+  const group = Object.keys(G.marks).filter((id) => !G.paid.includes(id) && !!afflictions[id] === bad);
+  if (!purchased && !hasMark(k) && group.length >= (bad ? 2 : 5)) {
+    const shortest = group.reduce((a, b) => (G.marks[a] <= G.marks[b] ? a : b));
     delete G.marks[shortest];
   }
   G.marks[k] = time;
@@ -377,8 +376,20 @@ function tickMarks(dt) {
     if (left < 1e-8) {
       delete G.marks[k];
       G.paid = G.paid.filter((id) => id !== k);
+      G.orderDelay = 0;
     } else G.marks[k] = left;
   }
+  if (G.contract > 0) {
+    G.contract -= dt;
+    if (G.contract < 1e-8) {
+      G.contract = 0;
+      if (G.renew && !signContract()) {
+        G.renew = false;
+        hint('金币不足 · 契约未续费，已购增益仍有效');
+      }
+    }
+  }
+  if (G.orders.length && (G.orderDelay -= dt) <= 1e-8) fillOrders();
 }
 
 const player = () => G.p;
@@ -425,11 +436,12 @@ const bonds = [
 const bonded = (i) => !!(skill(bonds[i][1]) && skill(bonds[i][2]));
 const baseCrit = () => 0.09 + 0.14 * skill('lucky');
 const critChance = () => baseCrit() + 0.16 * hasMark('keen') - 0.09 * hasMark('blind');
-const baseSpeed = () => 1 + 0.2 * skill('flow');
+const baseSpeed = () => 1 + G.haste * 0.02 + 0.2 * skill('flow');
 const attackSpeed = () => baseSpeed() * (1 + 0.18 * hasMark('tempo') - 0.12 * hasMark('slow'));
-const moveSpeed = () => (127 + 6 * skill('flow')) * (1 + 0.15 * hasMark('stride') - 0.12 * hasMark('mud'));
+const moveSpeed = () => (127 * (1 + G.agility * 0.02) + 6 * skill('flow')) * (1 + 0.15 * hasMark('stride') - 0.12 * hasMark('mud'));
 const reduction = () =>
   1 -
+  (1 - 0.01 * G.defense) *
   (1 - 0.2 * hasMark('iron') + 0.15 * hasMark('crack')) *
     (1 - 0.12 * skill('shell')) *
     (bonded(2) && G.p.hp < G.p.max / 2 ? 0.75 : 1);
@@ -652,13 +664,20 @@ function equipArt(k, slot) {
   G.artQueue = {};
   return true;
 }
+const attributes = {
+  strength: ['力量', '攻击 +2.5%'],
+  vitality: ['体魄', '体力 +6'],
+  agility: ['身法', '移速 +2%', 20],
+  haste: ['迅击', '攻速 +2%', 20],
+  defense: ['坚韧', '减伤 +1%', 25],
+};
 function train(k) {
   if (G.points <= 0) return false;
   if (k === 'vitality') {
     G.p.max += 6;
     G.p.hp += 6;
     G.vitality++;
-  } else if (k === 'strength') G.strength++;
+  } else if (Object.hasOwn(attributes, k) && G[k] < (attributes[k][2] ?? Infinity)) G[k]++;
   else if (G.ranks[k] && G.ranks[k] < 5) G.ranks[k]++;
   else return false;
   G.points--;
@@ -731,9 +750,33 @@ const stalls = [
   ['行旅', { stride: 8, mist: 10, magnet: 6, harvest: 20, study: 12, echo: 6, wall: 8, counter: 12 }],
 ];
 const prices = Object.assign({}, ...stalls.map(([, goods]) => goods));
+const contractCost = 10;
+const stallLimit = () => G.contract > 0 ? 4 : 2;
+const stallCount = (i) => G.paid.filter((id) => Object.hasOwn(stalls[i][1], id)).length;
+function signContract() {
+  if (G.contract > 0 || meta.bank < contractCost) return false;
+  meta.bank -= contractCost;
+  G.contract = blessingTime;
+  G.renew = true;
+  return true;
+}
+function fillOrders() {
+  for (const k of G.orders) buyMark(k);
+  G.orderDelay = 1;
+}
+function toggleOrder(k) {
+  if (!Object.hasOwn(prices, k)) return;
+  const i = G.orders.indexOf(k);
+  if (i < 0) {
+    G.orders.push(k);
+    fillOrders();
+  } else G.orders.splice(i, 1);
+}
 function buyMark(k) {
-  if (!Object.hasOwn(prices, k) || hasMark(k) || G.paid.length >= 2 || meta.bank < prices[k]) return false;
-  grantMark(k, false);
+  if (!Object.hasOwn(prices, k) || hasMark(k) || meta.bank < prices[k]) return false;
+  const group = stalls.findIndex(([, goods]) => Object.hasOwn(goods, k));
+  if (stallCount(group) >= stallLimit()) return false;
+  grantMark(k, false, true);
   G.paid.push(k);
   meta.bank -= prices[k];
   return true;
@@ -912,7 +955,8 @@ function useArt(key) {
 }
 // Estimate sustained damage once on entry. New purchases, timed bursts and
 // skillful play can shorten the fight; health never follows damage in combat.
-function bossHealth() {
+const bossScale = () => min(5, G.stage + 1) / 5;
+function bossHealth(scale = bossScale()) {
   const swings = baseSpeed() * (1.25 + skill('wave') * 0.3 + skill('thunder') * (bonded(0) ? 0.41 : 0.24));
   const spells = 0.79 + min(0.48, skill('aura') * 0.14) + (skill('ice') ? 0.49 + skill('ice') * 0.25 : 0);
   const deckPower = G.deck.reduce((total, id) => {
@@ -926,7 +970,7 @@ function bossHealth() {
     );
   }, 0);
   const potential = damageBase() * (1 + baseCrit()) * (swings + spells + deckPower);
-  return round(((potential * 0.82 + 16 + min(G.stage, 12) * 3) * 365) / 100) * 100;
+  return round(((potential * 0.82 + 16 + min(G.stage, 12) * 3) * 365) / 100) * 100 * scale;
 }
 const lordTraits = [
   ['玄甲', 'shield', '受到伤害降低 8%'],
@@ -955,8 +999,7 @@ function prepareBattle() {
   G.deck ??= [null, null, null, null];
   G.lessons ??= min(20, G.bosses || 0);
   G.points ??= max(0, G.level - 1) + max(0, (G.bosses || 0) - 20);
-  G.strength ??= 0;
-  G.vitality ??= 0;
+  for (const k in attributes) G[k] ??= 0;
   G.echoes ??= [];
   G.awake ??= freshAwake();
   G.feed ??= [];
@@ -965,11 +1008,25 @@ function prepareBattle() {
   G.cool ??= {};
   G.guard ??= 0;
   G.paid ??= [];
+  G.contract ??= 0;
+  G.renew ??= false;
+  G.orders ??= [];
+  G.orderDelay ??= 0;
   G.formCD ??= {};
   G.pulses ??= [];
   G.formCounts ??= {};
   G.artQueue = {};
   const e = boss();
+  // Scale a saved encounter once, retaining its damage and phase rewards.
+  if (e && e.scale == null) {
+    e.scale = bossScale();
+    e.power = max(1, round(e.power * e.scale));
+    if (e.phase) {
+      const ratio = e.hp / e.max;
+      e.max = round(e.max * e.scale);
+      e.hp = max(1, round(e.max * ratio));
+    }
+  }
   if (e && !e.phase) {
     const ratio = e.hp / e.max;
     e.max = bossHealth();
@@ -1031,6 +1088,9 @@ function newRun(binding = 'immortal') {
     points: 0,
     strength: 0,
     vitality: 0,
+    agility: 0,
+    haste: 0,
+    defense: 0,
     echoes: [],
     awake: freshAwake(),
     feed: [],
@@ -1041,6 +1101,10 @@ function newRun(binding = 'immortal') {
     guard: 0,
     artQueue: {},
     paid: [],
+    contract: 0,
+    renew: false,
+    orders: [],
+    orderDelay: 0,
     formCD: {},
     pulses: [],
     formCounts: {},

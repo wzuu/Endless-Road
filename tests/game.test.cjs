@@ -98,7 +98,7 @@ test('Legacy automatic combat plays through a full region without manual input',
    [mode,G.kills,G.level,G.far,G.seals,frames/120]
  `);
   assert.equal(result[0], 'camp');
-  assert.ok(result[5] > 120 && result[5] < 330);
+  assert.ok(result[5] > 5 && result[5] < 120);
   assert.ok(result[1] >= 8 && result[2] >= 3);
 });
 test('Strategies rank available cards and switch to healing at low HP', () => {
@@ -139,10 +139,10 @@ test('All 32 blessings can be bought, expire and free their paid slot', () => {
 test('Paid marks are protected from random drops and survive reload', () => {
   const run = game();
   assert.ok(run(`G.marks={};meta.bank=0;!buyMark('blade')&&!buyMark('mud')`));
-  assert.ok(run(`meta.bank=100;buyMark('blade')&&buyMark('tempo')&&!buyMark('iron')&&meta.bank===64`));
+  assert.ok(run(`meta.bank=100;buyMark('blade')&&buyMark('tempo')&&!buyMark('keen')&&buyMark('iron')&&meta.bank===48`));
   assert.ok(
     run(`tickMarks(23);G=JSON.parse(JSON.stringify(G));prepareBattle();
- for(let i=0;i<20;i++)rewardMark();hasMark('blade')&&hasMark('tempo')&&Object.keys(G.marks).length===5`),
+ for(let i=0;i<20;i++)rewardMark();hasMark('blade')&&hasMark('tempo')&&hasMark('iron')&&Object.keys(G.marks).length===8`),
   );
 });
 test('All eight forms trigger from gameplay, deal damage and respect cooldowns', () => {
@@ -197,7 +197,7 @@ test('Mark caps are independent, cleansing works at full HP, clean blocks curses
   run("G.lessons=1;'mend'.split(' ').forEach(studyArt)");
   assert.ok(
     run(`G.marks={};['blade','iron','tempo','mist','gale','pulse','leak','crack','rush'].forEach(k=>grantMark(k,false));
- Object.keys(G.marks).length===7&&!hasMark('iron')&&!hasMark('leak')`),
+ Object.keys(G.marks).length===7&&!hasMark('blade')&&!hasMark('leak')`),
   );
   assert.ok(run("useArt('mend')&&!afflicted()&&Object.keys(G.marks).length===5"));
   assert.ok(run("grantMark('clean');grantMark('weak');!afflicted()"));
@@ -703,4 +703,59 @@ test('All retains kill damage and automatic combat through repeated revivals', (
     run('G.p.immune=G.p.energy=0; hurt(1000,1); advance(110)');
     assert.ok(run("mode==='run' && G.auto && G.p.hp===G.p.max && bannerBonus()===6"));
   }
+});
+test('The first four bosses scale life and power once, then use full stats', () => {
+  for (let stage = 0; stage <= 6; stage++) {
+    const run = game();
+    run(`G.stage=${stage};beginArena(arenaGate())`);
+    const factor = Math.min(1, (stage + 1) / 5);
+    assert.equal(run('boss().max'), run('bossHealth(1)') * factor);
+    assert.equal(run('boss().power'), Math.round(Math.round(21 * (1 + stage * .075)) * factor));
+    assert.ok(run(`const original=JSON.stringify(boss()); G=JSON.parse(JSON.stringify(G)); prepareBattle();
+      original===JSON.stringify(boss())`));
+  }
+  const run = game();
+  assert.ok(run(`beginArena(GATE);const e=boss();delete e.scale;e.max=20000;e.hp=8000;e.power=21;
+    prepareBattle();prepareBattle();e.hp===1600&&e.max===4000&&e.power===4`));
+});
+test('Movement, attack speed and damage reduction consume points and respect caps', () => {
+  const run = game();
+  assert.ok(run(`G.marks={};G.points=66;
+    for(const k of ['agility','haste','defense']) {
+      while(train(k)) {}
+      if(G[k]!==attributes[k][2])throw Error(k);
+    }
+    G=JSON.parse(JSON.stringify(G));prepareBattle();
+    G.points===1 && moveSpeed()===127*1.4 && attackSpeed()===1.4 && reduction()===.25`));
+  assert.equal(run('hurt(40,1);G.p.hp'), 70);
+});
+test('A single contract expands all four categories without displacing free rewards', () => {
+  const run = game();
+  assert.ok(run(`G.marks={};meta.bank=999;
+    const groups=stalls.map(([,goods])=>Object.keys(goods));
+    groups.every(([a,b,c])=>buyMark(a)&&buyMark(b)&&!buyMark(c)) && G.paid.length===8`));
+  assert.ok(run(`const before=meta.bank;signContract()&&!signContract()&&meta.bank===before-10&&
+    groups.every(([,,c,d,e])=>buyMark(c)&&buyMark(d)&&!buyMark(e)) && G.paid.length===16`));
+  assert.ok(run(`for(let i=0;i<80;i++)rewardMark();
+    Object.keys(G.marks).length===21 && Object.values(G.marks).every(t=>t===300) && G.paid.every(hasMark)`));
+  assert.ok(run(`G.renew=false;tickMarks(300);!G.paid.length&&!G.contract&&stallLimit()===2`));
+});
+test('Orders wait for gold, prioritize renewal and persist across snapshots', () => {
+  const run = game();
+  assert.ok(run(`G.marks={};meta.bank=9;toggleOrder('blade');!signContract()&&!G.paid.length`));
+  assert.ok(run(`meta.bank=28;signContract();tickMarks(1);G.paid.length===1&&meta.bank===0`));
+  assert.ok(run(`G=JSON.parse(JSON.stringify(G));prepareBattle();meta.bank=27;
+    tickMarks(299);G.contract===300&&meta.bank===17&&G.marks.blade===1`));
+  assert.ok(run("tickMarks(1);!hasMark('blade')&&meta.bank===17"));
+  assert.ok(run("meta.bank++;tickMarks(1);meta.bank===0&&G.marks.blade===300"));
+  assert.ok(run("toggleOrder('blade');meta.bank=90;tickMarks(300);!hasMark('blade')&&meta.bank===80"));
+});
+test('Lapsed contracts keep paid time and queue excess orders until space opens', () => {
+  const run = game();
+  assert.ok(run(`G.marks={};meta.bank=500;signContract();tickMarks(60);
+    ['blade','tempo','keen','reach','third'].forEach(toggleOrder);
+    meta.bank=0;tickMarks(240);!G.renew&&!G.contract&&G.paid.length===4&&G.marks.keen===60`));
+  assert.ok(run(`meta.bank=100;tickMarks(60);
+    G.paid.join(',')==='blade,tempo'&&meta.bank===64&&!buyMark('third')`));
+  assert.ok(run("newRun();!G.orders.length&&!G.contract&&!G.paid.length"));
 });
