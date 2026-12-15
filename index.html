@@ -3592,9 +3592,9 @@ const abilities = {
   reach: ['长虹', 'jump', '#fe987b', 3, '刀锋延长 14 像素，拾取距离增加'],
 };
 const charms = [
-  ['长生守', 'heart', '#ff8481', '初始体力上限 +10', 30],
+  ['长生守', 'heart', '#ff8481', '体力上限与当前体力 +10', 30],
   ['剑心守', 'sword', '#ffd37b', '基础伤害 +8%', 45],
-  ['灵火守', 'fire', '#80eaea', '开局能量 +15', 25],
+  ['灵火守', 'fire', '#80eaea', '当前与开局灵力 +15', 25],
   ['招财守', 'coin', '#ffe25b', '金币拾取范围 +14', 20],
 ];
 const ENEMIES = {
@@ -3842,7 +3842,7 @@ function collect(q) {
     Sound.fx('learn');
     if (G.seals === 3) {
       G.revive = true;
-      hint('三符归一 · 本境可复生一次');
+      hint('三符归一 · 下次瞬间复生并回满灵力');
     } else hint('御符 ' + G.seals + ' / 3　·　灵力 +25　金币 +10', 1.65);
     fx('ring', x, y, 0.45, '#ffe365', { r: 44 });
   } else if (type === 'chest') {
@@ -4013,22 +4013,35 @@ function hurt(dmg, dir) {
   float('−' + amt, p.x, p.y - 45, '#ff7755', 13);
   addEnergy(10);
   Sound.fx('hurt');
-  if (!p.hp && G.revive) {
-    G.revive = false;
-    p.hp = ceil((p.max * 55) / 100);
-    p.immune = 2.2;
-    G.bullets = [];
-    addEnergy(100);
-    flash = 0.4;
-    Sound.fx('learn');
-    hint('御符生效 · 复生');
-    fx('ring', p.x, p.y - 20, 0.6, '#ffe480', { r: 92 });
-  }
   if (!p.hp) {
-    G.fallen = 0.74;
-    Sound.fx('over');
-    Sound.scene('over');
+    G.fallen = G.revive ? 0.01 : 0.74;
+    save();
   }
+}
+function reviveHere() {
+  const p = player(), blessed = G.revive;
+  G.fallen = 0;
+  G.revive = false;
+  p.hp = p.max;
+  p.vx = p.vy = p.dash = p.cd = p.atk = p.chain = p.combo = p.hurt = p.cast = p.jumps = 0;
+  p.immune = 3;
+  G.bullets = [];
+  // Disperse nearby attackers without granting loot or bypassing the arena.
+  G.enemies = G.enemies.filter(e => e.type === 'boss' || abs(e.x - p.x) > 220);
+  G.traps = G.traps.filter(x => abs(x - p.x) > 23);
+  const king = boss();
+  if (king) {
+    const gate = G.stage * L + GATE;
+    king.x = p.x < gate + 40 ? gate + 196 : gate - 115;
+    king.y = king.push = 0;
+    startEnemyMove(king, 'recover', 2);
+  }
+  if (blessed) addEnergy(100);
+  flash = 0.4;
+  Sound.fx('learn');
+  hint(blessed ? '御符复生 · 灵力已满 · 无敌 3 秒' : '原地复生 · 无敌 3 秒', 3);
+  fx('ring', p.x, p.y - 20, 0.6, '#ffe480', { r: 220 });
+  save();
 }
 function swing() {
   const p = player(),
@@ -4081,7 +4094,7 @@ function heroStep(dt) {
       p.energy = 0;
       p.cast = 0.58;
       p.atk = 0;
-      p.immune = 0.95;
+      p.immune = max(p.immune, 0.95);
       p.vx = 0;
       p.vy = 0;
       Sound.fx('cast');
@@ -4094,7 +4107,7 @@ function heroStep(dt) {
       p.cd = dashCD();
       p.atk = 0;
       p.vy = 0;
-      p.immune = 0.28;
+      p.immune = max(p.immune, 0.28);
       p.dashIds = [];
       Sound.fx('dash');
       input.dash = 0;
@@ -4449,7 +4462,7 @@ function step(dt) {
   effects = effects.filter((a) => a.life > 0);
   if (G.fallen) {
     G.fallen = max(0, G.fallen - dt);
-    if (!G.fallen) finish();
+    if (!G.fallen) reviveHere();
     return;
   }
   if (G.end) {
@@ -4883,7 +4896,7 @@ let page = '',
   lastSaved = 0;
 
 function save() {
-  if (G && G.p.hp > 0 && ['run', 'pause', 'level', 'camp'].includes(mode))
+  if (G && (G.p.hp > 0 || G.fallen) && ['run', 'pause', 'level', 'camp'].includes(mode))
     checkpoint = { state: G, mode: mode === 'pause' ? 'run' : mode };
   if (!storage) return;
   try {
@@ -4968,6 +4981,7 @@ function embark(fresh = false) {
   if (checkpoint && !fresh) {
     G = checkpoint.state;
     G.cam = G.arena ? G.stage * L + GATE + 40 - W / 2 : G.p.x - W * 0.28;
+    if (G.fallen) reviveHere();
     if (checkpoint.mode === 'run') G.p.immune = max(G.p.immune, 0.75);
     changeMode(checkpoint.mode);
   } else {
@@ -5007,7 +5021,7 @@ function runStats() {
     '<div class="stats">' +
     score('路程', distance() + ' m') +
     score('击败', G.kills) +
-    score('金币', G.coins) +
+    score('持有金币', meta.bank) +
     score('最高连击', G.longest) +
     '</div>'
   );
@@ -5039,7 +5053,9 @@ function shop() {
   });
   return panelTitle(
     '御守神社',
-    body + '<p style="margin-top:7rem">每次供奉永久强化御守，从下一次新旅程生效。</p>',
+    body + (mode === 'pause'
+      ? lineRow('回复 30 体力', btn('tonic', icon('coin') + '10', 'sub', G.p.hp >= G.p.max ? 'disabled' : ''))
+      : '<p style="margin-top:7rem">御守永久强化，当前旅程立即生效。</p>'),
   );
 }
 function show(to) {
@@ -5067,6 +5083,7 @@ function show(to) {
           inventory() +
           row(btn('home', '保存并返回'), btn('resume', '继续旅程', 'primary')) +
           row(
+            btn('shrine', '御守神社', 'link'),
             btn('help', '操作指南', 'link'),
             btn('settings', '游戏设置', 'link'),
             btn('quit', '结束本局', 'link'),
@@ -5077,7 +5094,7 @@ function show(to) {
     case 'quit':
       html = panelTitle(
         '结束旅程',
-        '<p>本局将结算记录，已收集的金币会保留。</p>' +
+        '<p>确认后将清除本局进度，保留金币和御守。</p>' +
           row(btn('back', '取消'), btn('abandon', '确认结束', 'primary')),
         false,
       );
@@ -5093,7 +5110,7 @@ function show(to) {
           meta.best +
           ' m</p>' +
           runStats() +
-          '<p>所得金币已存入御守神社</p>' +
+          '<p>剩余金币已保留</p>' +
           row(btn('home', '返回标题'), btn('again', '再来一次', 'primary')) +
           row(btn('shrine', '御守神社', 'link')),
         false,
@@ -5151,12 +5168,12 @@ function show(to) {
           ['jump', '二段跳', '跳起后再按一次　/　空格或 K'],
           ['dash', '闪避', '穿过攻击可回复灵力　/　Shift 或 L'],
           ['fire', '狐火', '蓝条蓄满后释放绝技　/　I'],
-          ['pause', '暂停', '保存、设置或结束旅程　/　Esc'],
+          ['pause', '暂停', '保存、购买御守或设置　/　Esc'],
         ]
           .map(([glyph, title, desc]) =>
             lineRow('<i>' + icon(glyph) + title + '</i>', '<span>' + desc + '</span>'),
           )
-          .join('') + '<p>靠近宝箱自动开启。跳过尖刺，集齐三枚御符可在本境复生一次。</p>',
+          .join('') + '<p>靠近宝箱自动开启。跳过尖刺，倒地后原地满血复生，驱散附近小怪。集齐三枚御符可瞬间复生一次并回满灵力。</p>',
       );
       break;
     case 'level':
@@ -5263,6 +5280,18 @@ function command(cmd) {
     case 'quit':
       show(cmd);
       break;
+    case 'tonic':
+      if (mode !== 'pause' || page !== 'shrine' || G.p.hp >= G.p.max) break;
+      if (meta.bank < 10) {
+        toast('金币不足');
+        break;
+      }
+      meta.bank -= 10;
+      heal(30);
+      save();
+      Sound.fx('buy');
+      show('shrine');
+      break;
     case 'rest':
     case 'gift':
     case 'edge':
@@ -5280,6 +5309,7 @@ function command(cmd) {
     default:
       if (cmd.startsWith('buy')) {
         const i = +cmd.slice(-1);
+        if (!charms[i] || meta.charms[i] >= 5) break;
         if (meta.bank < cost(i)) {
           toast('金币不足，继续旅程收集金币');
           Sound.fx('error');
@@ -5287,6 +5317,15 @@ function command(cmd) {
         }
         meta.bank -= cost(i);
         meta.charms[i]++;
+        const run = checkpoint?.state;
+        if (run) {
+          run.charms[i]++;
+          if (i === 0) {
+            run.p.max += 10;
+            run.p.hp += 10;
+          }
+          if (i === 2) run.p.energy = min(100, run.p.energy + 15);
+        }
         save();
         Sound.fx('buy');
         show('shrine');
@@ -5541,7 +5580,7 @@ function frame(now) {
       }
       if (mode === 'run') {
         hud();
-        if (now - lastSaved > 4200) {
+        if (now - lastSaved > 1000) {
           save();
           lastSaved = now;
         }
