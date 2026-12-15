@@ -38,6 +38,7 @@ function recoverJournal(run) {
   if (!run) return;
   for (const [category, data] of Object.entries({
     skill: run.skills,
+    art: run.ranks,
     mark: run.marks,
     form: run.formCounts,
     legend: run.awake?.used,
@@ -92,7 +93,7 @@ function tickCut(dt) {
       const before = e.hp;
       hit(e, legends[k][5], sign(e.x - p.x));
       cut.damage += before - max(0, e.hp);
-      if (k === 'tide' && e.type !== 'boss') e.stun = 1.6;
+      if (k === 'tide' && e.type !== 'boss') inflict(e, 'daze', 1.6);
       if (k === 'eclipse') e.mark = 8;
     }
     if (k === 'dawn') addEnergy(35);
@@ -123,7 +124,7 @@ const ENEMIES = {
 const beasts = {
   boar: {
     name: '赤鬃獠猪',
-    desc: '直线冲锋，跳过獠牙',
+    desc: '霸体冲锋，击飞',
     stats: [91, 14, 53, 30, 142, 0.59],
     duration: 0.46,
     hex: 'crack',
@@ -141,7 +142,7 @@ const beasts = {
   },
   drum: {
     name: '铜鼓狸',
-    desc: '击鼓护友，跳过音波',
+    desc: '击鼓护友，眩晕',
     stats: [66, 9, 38, 34, 170, 0.61],
     duration: 0.38,
     hex: 'weak',
@@ -150,7 +151,7 @@ const beasts = {
   },
   stag: {
     name: '琉璃雪鹿',
-    desc: '双列落冰，横移避开',
+    desc: '双列落冰，冻结',
     stats: [82, 14, 49, 43, 201, 0.72],
     duration: 0.35,
     hex: 'mud',
@@ -159,7 +160,7 @@ const beasts = {
   },
   moth: {
     name: '梦魇蛾',
-    desc: '短时追踪，绕开光球',
+    desc: '追踪光球，石化',
     stats: [48, 10, 42, 24, 184, 0.52],
     duration: 0.3,
     hex: 'leak',
@@ -169,7 +170,7 @@ const beasts = {
   },
   shell: {
     name: '玄冰甲兽',
-    desc: '跳过地震，绕背破甲',
+    desc: '霸体地震，石化',
     stats: [98, 15, 34, 32, 89, 0.71],
     duration: 0.33,
     hex: 'heavy',
@@ -178,7 +179,7 @@ const beasts = {
   },
   scorpion: {
     name: '地狱钩蝎',
-    desc: '锁定脚下，移动避刺',
+    desc: '脚下突刺，击飞',
     stats: [84, 15, 48, 29, 181, 0.74],
     duration: 0.34,
     hex: 'wound',
@@ -392,7 +393,8 @@ function distance(r = G) {
   return floor((r.stage * L + travelled) / 10);
 }
 const dashCD = () => (1.25 - skill('fire') * 0.12) * (1 - 0.25 * hasMark('mist') + 0.2 * hasMark('heavy'));
-const damageBase = () => 16 * (1 + skill('power') * 0.22 + G.charms[1] * 0.08 + G.boons * 0.16);
+const damageBase = () =>
+  16 * (1 + G.strength * 0.025 + skill('power') * 0.22 + G.charms[1] * 0.08 + G.boons * 0.16);
 const choice = (arr) => arr[floor(random() * arr.length)];
 
 const styles = [
@@ -434,6 +436,7 @@ const reduction = () =>
 const strikeDamage = () =>
   damageBase() *
   (1 +
+    (G.p.fury > 0 ? 0.25 : 0) +
     0.15 * hasMark('blade') -
     0.12 * hasMark('weak') +
     (G.p.hp < G.p.max / 2 ? 0.3 * hasMark('surge') : 0) +
@@ -442,6 +445,7 @@ const strikeDamage = () =>
   (G.boost > 0 ? 1.6 : 1);
 function autoChoice() {
   if (mode === 'camp') {
+    if (pendingStudy()) return 'study-' + preferredArt();
     const ratio = G.p.hp / G.p.max;
     if (ratio < (meta.style === 2 ? 0.86 : 0.55)) return 'rest';
     return meta.style === 1 && G.p.energy < 50 ? 'gift' : 'edge';
@@ -477,6 +481,14 @@ function pilot() {
       ((e.move === 'boar' && d < 145) || (e.move === 'scorpion' && abs(p.x - e.tx) < 24))
     )
       danger = true;
+    if (
+      !equipped('dash') &&
+      e.state === 'windup' &&
+      e.t < 0.21 &&
+      ['slam', 'rush', 'oni', 'boar', 'shell'].includes(e.move) &&
+      d < 145
+    )
+      danger = true;
     if (e.state === 'attack' && ['rush', 'boar'].includes(e.move) && d < 68) danger = true;
   }
   if (king) {
@@ -491,12 +503,20 @@ function pilot() {
   if (approach < moveSpeed() * 0.71 && approach > 0 && !p.jumps) cmd.jump = 1;
   else if (approach < 72 && p.jumps === 1 && p.vy > -48) cmd.jump = 1;
   if (!cmd.jump) {
-    if (p.energy >= 100 && (king || nearby >= 2 || (nearby && meta.style === 1) || (danger && nearby)))
+    if (
+      equipped('cast') &&
+      p.energy >= 100 &&
+      (king || nearby >= 2 || (nearby && meta.style === 1) || (danger && nearby))
+    )
       cmd.cast = 1;
-    else if (danger && p.immune <= 0 && !p.cd && !(approach < 141)) cmd.dash = 1;
+    else if (equipped('dash') && danger && p.immune <= 0 && !p.cd && !(approach < 141)) cmd.dash = 1;
     else if (danger && !p.jumps && !p.immune) cmd.jump = 1;
   }
-  if (king?.warn > 0 && king.warn < 0.13 && abs(p.x - king.target) < 105) danger = true;
+  if (king?.warn > 0 && king.warn < 0.2 && abs(p.x - king.target) < 105) {
+    danger = true;
+    if (!p.jumps && !cmd.dash && !p.immune) cmd.jump = 1;
+  }
+  if (danger && !p.immune && !G.guard && !G.cool.lift && !cmd.dash && !cmd.cast) useArt('lift');
   if (p.hp < p.max * 0.62) useArt('mend');
   if (nearest < 125 && (king || nearby > 1)) useArt('storm');
   if (danger && !p.immune && !G.guard && useArt('guard')) cmd.dash = cmd.jump = 0;
@@ -518,19 +538,191 @@ function pilot() {
     )
       useArt('bladeArc');
   }
+  if (nearest < 80 && !p.cast && !p.dash && !p.hurt) {
+    for (const k of G.deck) if (techniques[k] && !G.cool[k] && useArt(k)) break;
+  }
   cmd.attack = nearest < reach() + 20;
   return cmd;
 }
 
 const arts = {
-  lift: ['上挑', 'lift', 2.4, '挑空身前小怪，可接普攻追击'],
+  lift: ['上挑', 'lift', 2.4, '起手招架并挑空身前小怪，可接普攻追击'],
   bladeArc: ['月弧斩', 'moon', 5, '向前挥出穿透剑气'],
   pull: ['引星诀', 'ring', 11, '牵引周围小怪，打断蓄力'],
   glaze: ['霜华阵', 'snow', 16, '冻结近敌 1.8 秒，首领改为易伤 3 秒'],
-  storm: ['天雷', 'bolt', 12, '范围雷击，命中后 5 秒内增伤 30%'],
+  storm: ['天雷', 'bolt', 12, '雷击眩晕 0.95 秒，易伤 5 秒'],
   guard: ['镜返', 'shield', 9, '格挡 2 秒，首次受击反击并回复 20 灵力'],
   mend: ['回春', 'plus', 25, '回复 32% 体力，净化减益与附近飞弹'],
+  dash: ['瞬闪', 'dash', 1.25, '穿过攻击可净化减益，瞬闪成功获得霸体'],
+  cast: ['狐火', 'fire', 0, '满灵力释放，全屏清弹并击飞近敌'],
+  tempest: ['千羽回岚', 'feather', 11, '五重回旋斩，末段击飞'],
+  comet: ['贯日一线', 'sword', 10, '向前贯穿斩，眩晕 1.15 秒'],
+  berserk: ['赤霞燃身', 'sun', 19, '冲击近敌，霸体 3 秒，增伤 25% 持续 7 秒'],
+  rupture: ['熔脉崩裂', 'axe', 12, '两段裂地击飞，半血以下威力提高 60%'],
+  leech: ['绯莲汲魂', 'drop', 17, '四次汲取，每段命中回复 3.5% 体力'],
+  grave: ['冥碑葬阵', 'peak', 15, '升起石碑，石化周围敌人 1.65 秒'],
+  haunt: ['夜行百影', 'eye', 14, '原地留下五轮影阵，末段眩晕'],
+  shade: ['幽步三重', 'wing', 10, '短暂无敌，三段影斩挑空目标'],
+  lotus: ['净世钟鸣', 'bell', 16, '净化自身减益，三次震波后眩晕'],
+  titan: ['山神降临', 'shell', 21, '霸体 5 秒，石化贴身敌人'],
+  fissure: ['腾龙断岳', 'thorn', 12, '前方连续三次爆破，命中眩晕'],
+  wheel: ['轮转星河', 'star', 14, '五重旋涡向前推进，终点石化'],
 };
+const paths = [
+  ['流光', '#8becff', ['dash', 'bladeArc', 'guard', 'tempest', 'comet']],
+  ['赤焰', '#ff9678', ['cast', 'mend', 'berserk', 'rupture', 'leech']],
+  ['幽冥', '#d99aff', ['pull', 'glaze', 'grave', 'haunt', 'shade']],
+  ['震岳', '#ffda7c', ['storm', 'lotus', 'titan', 'fissure', 'wheel']],
+];
+const repertoire = paths.flatMap((path) => path[2]);
+const combatStates = {
+  armor: ['霸体', 'shield', '抵抗硬直、击飞与控制，仍会受伤'],
+  air: ['击飞', 'lift', '浮空中无法行动'],
+  daze: ['眩晕', 'star', '暂时无法行动'],
+  stone: ['石化', 'peak', '无法行动，受到伤害提高 20%'],
+  frost: ['冻结', 'snow', '暂时冻结在原地'],
+  fury: ['狂战', 'fire', '所有伤害提高 25%'],
+  resolve: ['定心', 'lotus', '短暂免疫连续控制'],
+};
+const disabled = (a) => a.air > 0 || a.stone > 0 || a.daze > 0 || a.frost > 0;
+const protectedBody = (a) => a.armor > 0 || a.type === 'boss';
+function inflict(a, id, seconds) {
+  if (!id || a.hp <= 0) return false;
+  const positive = id === 'armor' || id === 'fury';
+  if (!positive && (a.armor > 0 || a.resolve > 0 || disabled(a) || (a === G.p && hasMark('clean'))))
+    return false;
+  if (!positive && a.type === 'boss') {
+    a.mark = max(a.mark || 0, 3);
+    return false;
+  }
+  if (!positive) {
+    if (a === G.p) {
+      a.atk = a.chain = a.vx = 0;
+      if (id === 'air') a.vy = -254;
+      a.resolve = seconds + 1.25;
+      G.artQueue = {};
+    } else {
+      a.push = a.stun = a.pullTime = 0;
+      a.airBase = a.type === 'bat' || beasts[a.type]?.fly ? -29 : 0;
+      a.y = a.airBase;
+      startEnemyMove(a, 'recover', 0.25);
+    }
+  }
+  a[id] = max(a[id] || 0, seconds);
+  if (id === 'air') a.airTime = seconds;
+  float(combatStates[id][0], a.x, a.y - (a.h || 32) - 18, positive ? '#ffd36b' : '#c3d4ff');
+  return true;
+}
+function tickStates(a, dt) {
+  for (const id in combatStates)
+    if (a[id] > 0) {
+      a[id] = max(0, a[id] - dt);
+      if (id === 'air' && a !== G.p) {
+        const f = 1 - a.air / (a.airTime || 0.65);
+        a.y = (a.airBase || 0) - 144 * f * (1 - f);
+      }
+    }
+}
+function clearStates() {
+  for (const id in combatStates) G.p[id] = 0;
+  G.echoes = [];
+}
+const equipped = (k) => k === 'lift' || G.deck.includes(k);
+const rankBonus = (k) => max(0, (G.ranks[k] || 1) - 1);
+const artCD = (k) => arts[k][2] * (1 - 0.06 * rankBonus(k));
+const pendingStudy = () => G.lessons > 0 && repertoire.some((k) => !G.ranks[k]);
+function studyArt(k) {
+  if (!repertoire.includes(k) || G.ranks[k] || G.lessons < 1) return false;
+  G.lessons--;
+  G.ranks[k] = 1;
+  const slot = G.deck.indexOf(null);
+  if (slot >= 0) G.deck[slot] = k;
+  discover('art', k);
+  return true;
+}
+function equipArt(k, slot) {
+  if (!G.ranks[k] || !repertoire.includes(k) || !Number.isInteger(slot) || slot < 0 || slot >= 4)
+    return false;
+  const before = G.deck.indexOf(k);
+  if (before === slot) G.deck[slot] = null;
+  else {
+    if (before >= 0) G.deck[before] = G.deck[slot];
+    G.deck[slot] = k;
+  }
+  G.artQueue = {};
+  return true;
+}
+function train(k) {
+  if (G.points <= 0) return false;
+  if (k === 'vitality') {
+    G.p.max += 6;
+    G.p.hp += 6;
+    G.vitality++;
+  } else if (k === 'strength') G.strength++;
+  else if (G.ranks[k] && G.ranks[k] < 5) G.ranks[k]++;
+  else return false;
+  G.points--;
+  return true;
+}
+function preferredArt() {
+  const order = [
+    ['tempest', 'guard', 'comet', 'berserk'],
+    ['storm', 'wheel', 'glaze', 'cast'],
+    ['mend', 'titan', 'lotus', 'leech'],
+  ][meta.style || 0];
+  return [...order, ...repertoire].find((k) => !G.ranks[k]);
+}
+// Timed strikes share the simulation clock and survive a save during a combo.
+const techniques = {
+  // radius, damage per pulse, number, delay, effect, tint, control on final pulse
+  tempest: [94, 1.15, 5, 0.11, 'crescent', '#83f7ff', 'air'],
+  comet: [168, 5.8, 1, 0, 'edge', '#ffe495', 'daze'],
+  berserk: [78, 2, 1, 0, 'blood', '#ff534e'],
+  rupture: [122, 2.4, 2, 0.28, 'quake', '#ff713e', 'air'],
+  leech: [115, 1.1, 4, 0.21, 'blood', '#ff567d'],
+  grave: [131, 3.8, 1, 0, 'quake', '#af96ff', 'stone'],
+  haunt: [94, 1.55, 5, 0.32, 'shadow', '#d28bff', 'daze'],
+  shade: [132, 1.65, 3, 0.14, 'shadow', '#9a8bff', 'air'],
+  lotus: [118, 1.6, 3, 0.26, 'echo', '#ffed9c', 'daze'],
+  titan: [85, 3.5, 1, 0, 'quake', '#ffe38a', 'stone'],
+  fissure: [152, 2, 3, 0.17, 'quake', '#ffba41', 'daze'],
+  wheel: [95, 1.35, 5, 0.16, 'vortex', '#92eeff', 'stone'],
+};
+function tickTechniques(dt) {
+  for (const q of G.echoes) {
+    if (G.end || (q.wait -= dt) > 0) continue;
+    const [r, power, n, delay, shape, col, state] = techniques[q.k];
+    const p = G.p;
+    const x =
+      q.k === 'fissure'
+        ? q.x + q.dir * (34 + q.i * 52)
+        : q.k === 'wheel'
+          ? q.x + q.dir * q.i * 27
+          : q.k === 'haunt'
+            ? q.x
+            : p.x;
+    const radius = q.k === 'fissure' ? 48 : r;
+    fx('form', x, -17, 0.34, col, { k: shape, r: radius, n: q.i, art: q.k });
+    if (q.k === 'shade') fx('ghost', x + (q.i % 2 ? 40 : -40), 0, 0.23, col, { dir: q.i % 2 ? -1 : 1 });
+    if (q.k === 'comet') fx('bolt', x + q.dir * 80, -12, 0.34, col);
+    if (!q.i || q.i === n - 1) Sound.fx('slash3');
+    let drained = false;
+    for (const e of G.enemies) {
+      if (e.hp <= 0 || abs(e.x - x) > radius || (q.k === 'comet' && (e.x - x) * q.dir < -16)) continue;
+      hit(e, power * (q.k === 'rupture' && p.hp < p.max * 0.5 ? 1.6 : 1), sign(e.x - x) || q.dir);
+      if (q.k === 'leech' && !drained) {
+        heal(ceil(p.max * 0.035));
+        drained = true;
+      }
+      if (state && (q.i === n - 1 || q.k === 'fissure'))
+        inflict(e, state, state === 'air' ? 0.65 : state === 'stone' ? 1.65 : 1.15);
+    }
+    q.i++;
+    q.wait = delay;
+  }
+  G.echoes = G.echoes.filter((q) => q.i < techniques[q.k][2]);
+}
+
 // Each school contains eight purchasable marks. Paid marks share the normal cap.
 const stalls = [
   ['锋刃', { blade: 18, tempo: 18, keen: 16, reach: 10, third: 13, combo: 14, finish: 14, surge: 12 }],
@@ -596,13 +788,13 @@ function tickForms(dt) {
       if (k === 'fox') fx('form', e.x, e.y - 15, 0.27, color, { k, r, n });
       if (k === 'shadow') fx('ghost', e.x + (n % 2 ? 34 : -34), e.y, 0.24, color, { dir: n % 2 ? -1 : 1 });
       hit(e, power * (k === 'edge' && e.hp < e.max * 0.3 ? 2 : 1), dir);
-      if (e.type !== 'boss' && e.hp > 0) {
+      if (!protectedBody(e) && e.hp > 0) {
         if (k === 'vortex') {
           e.x += (x - e.x) * 0.42;
           e.push = 0;
           e.stun = 0.2;
         }
-        if (k === 'quake') e.stun = 0.85;
+        if (k === 'quake') inflict(e, 'daze', 0.85);
       }
     }
     q.n++;
@@ -612,9 +804,28 @@ function tickForms(dt) {
 }
 function useArt(key) {
   const p = G.p;
-  if (!arts[key] || G.cool[key] > 0 || G.end || G.fallen) return false;
+  if (
+    !arts[key] ||
+    !equipped(key) ||
+    disabled(p) ||
+    key === 'dash' ||
+    key === 'cast' ||
+    G.cool[key] > 0 ||
+    G.end ||
+    G.fallen
+  )
+    return false;
   const targets = G.enemies.filter((e) => e.hp > 0 && abs(e.x - p.x) < W * 0.65);
-  if (key === 'bladeArc') {
+  if (techniques[key]) {
+    if (key === 'berserk') {
+      inflict(p, 'armor', 3);
+      inflict(p, 'fury', 7);
+    }
+    if (key === 'titan') inflict(p, 'armor', 5);
+    if (key === 'lotus') purify(true);
+    if (key === 'shade') p.immune = max(p.immune, 0.53);
+    G.echoes.push({ k: key, x: p.x, dir: p.dir, i: 0, wait: 0 });
+  } else if (key === 'bladeArc') {
     G.bullets.push({
       kind: 'wave',
       depth: p.depth,
@@ -632,19 +843,14 @@ function useArt(key) {
     const dir = sign(input.x) || p.dir;
     p.dir = dir;
     p.lift = 0.26;
+    inflict(p, 'armor', 0.31);
     fx('lift', p.x, p.y - 14, 0.27, '#ffb44d', { dir });
     Sound.fx('slash3');
     for (const e of targets) {
       const dx = (e.x - p.x) * dir;
       if (dx < -14 || dx > 64 || abs(e.y - p.y) > 65 || !withinLane(e, 16)) continue;
       hit(e, 1.8, dir);
-      if (e.type !== 'boss' && e.hp > 0) {
-        e.air = 0.65;
-        e.airBase = e.type === 'bat' || beasts[e.type]?.fly ? -29 : 0;
-        e.stun = 0;
-        e.push = 0;
-        startEnemyMove(e, 'recover', 0.25);
-      }
+      inflict(e, 'air', 0.65);
     }
   } else if (key === 'pull' || key === 'glaze') {
     const ice = key === 'glaze',
@@ -661,11 +867,12 @@ function useArt(key) {
       const side = sign(e.x - p.x) || p.dir;
       hit(e, ice ? 2.2 : 1.4, side);
       if (e.type === 'boss') {
-        if (ice) e.mark = max(e.mark || 0, 3);
+        if (ice) inflict(e, 'frost', 1.8);
       } else if (e.hp > 0) {
         if (ice) {
-          e.frost = 1.8;
+          inflict(e, 'frost', 1.8);
         } else {
+          if (protectedBody(e)) continue;
           e.pullTo = p.x + side * 28;
           e.pullTime = 0.28;
           e.stun = 0;
@@ -680,11 +887,13 @@ function useArt(key) {
     for (const e of targets) {
       fx('bolt', e.x, e.y - 16, 0.46, '#b49aff');
       hit(e, 3.8 * (1 + 0.5 * hasMark('spark') - 0.2 * hasMark('static')), sign(e.x - p.x));
+      inflict(e, 'daze', 0.95);
       e.mark = 5 + 3 * hasMark('frost');
     }
     tremor(4);
     Sound.fx('cast');
   } else if (key === 'guard') {
+    inflict(p, 'armor', 2);
     G.guard = 2 + hasMark('wall');
     fx('ring', p.x, p.y - 20, 0.32, '#8bdfff', { r: 34 });
     Sound.fx('gem');
@@ -696,7 +905,8 @@ function useArt(key) {
     fx('ring', p.x, p.y - 18, 0.38, '#74ffae', { r: 90 });
     Sound.fx('heal');
   }
-  G.cool[key] = arts[key][2];
+  if (key !== 'lift') float(arts[key][0], p.x, p.y - 48, paths.find((path) => path[2].includes(key))[1], 9);
+  G.cool[key] = artCD(key);
   discover('art', key);
   return true;
 }
@@ -705,7 +915,17 @@ function useArt(key) {
 function bossHealth() {
   const swings = baseSpeed() * (1.25 + skill('wave') * 0.3 + skill('thunder') * (bonded(0) ? 0.41 : 0.24));
   const spells = 0.79 + min(0.48, skill('aura') * 0.14) + (skill('ice') ? 0.49 + skill('ice') * 0.25 : 0);
-  const potential = damageBase() * (1 + baseCrit()) * (swings + spells);
+  const deckPower = G.deck.reduce((total, id) => {
+    if (!id) return total;
+    const tech = techniques[id];
+    return (
+      total +
+      (tech
+        ? (tech[1] * tech[2]) / artCD(id)
+        : { storm: 0.35, cast: 0.65, bladeArc: 0.41, glaze: 0.17, pull: 0.1 }[id] || 0)
+    );
+  }, 0);
+  const potential = damageBase() * (1 + baseCrit()) * (swings + spells + deckPower);
   return round(((potential * 0.82 + 16 + min(G.stage, 12) * 3) * 365) / 100) * 100;
 }
 const lordTraits = [
@@ -720,6 +940,13 @@ const lordPower = (e) => (e.type === 'boss' && region() === 2 ? round(e.power * 
 function prepareBattle() {
   // Old saves retain their world coordinates, including an ongoing boss fight.
   if (G.segment == null && !G.arena) G.segment = 0;
+  G.ranks ??= { lift: 1 };
+  G.deck ??= [null, null, null, null];
+  G.lessons ??= min(20, G.bosses || 0);
+  G.points ??= max(0, G.level - 1) + max(0, (G.bosses || 0) - 20);
+  G.strength ??= 0;
+  G.vitality ??= 0;
+  G.echoes ??= [];
   G.awake ??= freshAwake();
   G.feed ??= [];
   recoverJournal(G);
@@ -787,6 +1014,13 @@ function battleTick(dt) {
 function newRun() {
   const hp = 100 + meta.charms[0] * 10;
   G = {
+    ranks: { lift: 1 },
+    deck: [null, null, null, null],
+    lessons: 0,
+    points: 0,
+    strength: 0,
+    vitality: 0,
+    echoes: [],
     awake: freshAwake(),
     feed: [],
     marks: {},
@@ -993,7 +1227,7 @@ function addEnergy(n) {
   p.energy = min(100, old + n);
   if (p.energy === 100 && old < 100) {
     Sound.fx('gem');
-    float('绝技就绪', p.x, p.y - 52, '#82ffff', 9);
+    float(equipped('cast') ? '绝技就绪' : '灵力护体', p.x, p.y - 52, '#82ffff', 9);
   }
 }
 function heal(n) {
@@ -1106,6 +1340,7 @@ function hit(e, mult = 1, dir = 1, melee = false) {
       strikeDamage() *
         (e.type === 'boss' && region() === 0 ? 0.92 : 1) *
         (armored ? 0.48 : 1) *
+        (e.stone > 0 ? 1.2 : 1) *
         (e.barrier > 0 ? 0.6 : 1) *
         (e.hp < e.max * 0.3 ? 1 + 0.25 * hasMark('finish') : 1) *
         (e.mark > 0 ? 1.3 : 1) *
@@ -1122,7 +1357,7 @@ function hit(e, mult = 1, dir = 1, melee = false) {
   e.flash = 0.11;
   const heavy = e.type === 'boss',
     big = ['oni', 'boar', 'shell'].includes(e.type);
-  if (!heavy && e.state !== 'attack') {
+  if (!heavy && !protectedBody(e) && e.state !== 'attack') {
     e.push = dir * (big ? 36 : 78);
     e.stun = big ? 0.055 : 0.13;
   }
@@ -1173,6 +1408,8 @@ function hit(e, mult = 1, dir = 1, melee = false) {
       if (random() < 0.15) item(choice(['heart', 'blue', 'ward', 'fury']), x, y, 0, -184);
     } else {
       G.bosses++;
+      if (G.bosses <= 20) G.lessons++;
+      else G.points++;
       G.end = 1.35;
       G.bullets = [];
       G.coins += 40;
@@ -1192,23 +1429,25 @@ function hit(e, mult = 1, dir = 1, melee = false) {
     });
   }
 }
-function hurt(dmg, dir, hex) {
+function hurt(dmg, dir, hex, control) {
   const p = player();
-  if (G.guard > 0 && !G.end && p.hp > 0) {
+  if ((G.guard > 0 || (p.lift > 0.03 && !p.immune)) && !G.end && p.hp > 0) {
+    const rising = !G.guard;
     G.guard = 0;
     G.awake.blocks++;
     p.immune = max(p.immune, 0.65);
     addEnergy(20);
     Sound.fx('parry');
-    float('镜返', p.x, p.y - 49, '#8cfaff');
+    float(rising ? '上挑招架' : '镜返', p.x, p.y - 49, '#8cfaff');
     fx('ring', p.x, p.y - 17, 0.32, '#66f8ff', { r: 118 });
     for (const e of G.enemies)
-      if (abs(e.x - p.x) < 175) hit(e, 3 * (1 + 0.6 * hasMark('counter')), sign(e.x - p.x));
+      if (abs(e.x - p.x) < 175) hit(e, (rising ? 1 : 3) * (1 + 0.6 * hasMark('counter')), sign(e.x - p.x));
     return;
   }
   if (p.dash > 0) {
     if (!p.perfect) {
       p.perfect = true;
+      inflict(p, 'armor', 1);
       G.awake.blocks++;
       invoke('echo');
       purify();
@@ -1222,14 +1461,18 @@ function hurt(dmg, dir, hex) {
     return;
   }
   if (p.immune > 0 || p.hp <= 0 || G.end) return;
-  if (G.ward) {
-    G.ward = 0;
+  if (G.ward || (!equipped('cast') && p.energy >= 100)) {
+    if (G.ward) G.ward = 0;
+    else {
+      p.energy = 0;
+      float('灵力护体', p.x, p.y - 48, '#94faff');
+    }
     p.immune = 0.75;
     Sound.fx('parry');
     fx('ring', p.x, p.y - 17, 0.25, '#75eaff', { r: 42 });
     return;
   }
-  const amt = max(1, round(dmg * (1 - reduction())));
+  const amt = max(1, round(dmg * (1 - reduction()) * (p.stone > 0 ? 1.2 : 1)));
   p.hp = max(0, p.hp - amt);
   if (p.hp > 0) {
     if (p.hp < p.max * 0.3) invoke('blood');
@@ -1239,12 +1482,17 @@ function hurt(dmg, dir, hex) {
     if (hex) grantMark(hex);
     else if (G.wounds % 2 === 0) rewardMark(true);
   }
-  p.hurt = 0.18;
-  p.immune = 0.82 + 0.4 * hasMark('grace') - 0.15 * hasMark('fragile');
-  p.vx = dir * 135;
-  p.vy = -101;
-  p.atk = 0;
-  p.chain = 0;
+  if (p.armor > 0) {
+    p.immune = 0.75;
+  } else {
+    p.hurt = 0.18;
+    p.immune = 0.82 + 0.4 * hasMark('grace') - 0.15 * hasMark('fragile');
+    p.vx = dir * 135;
+    p.vy = -101;
+    p.atk = 0;
+    p.chain = 0;
+    inflict(p, control, control === 'air' ? 0.64 : control === 'stone' ? 0.92 : 0.62);
+  }
   G.streak = 0;
   freeze = 0.065;
   tremor(4);
@@ -1261,6 +1509,7 @@ function reviveHere() {
   const p = player(),
     blessed = G.revive;
   G.fallen = 0;
+  clearStates();
   G.pulses = [];
   purify(true);
   G.revive = false;
@@ -1347,7 +1596,7 @@ function heroStep(dt, controls) {
     }
   }
   if (!p.dash && !p.cast && !p.hurt) {
-    if (controls.cast > 0 && p.energy >= 100) {
+    if (controls.cast > 0 && equipped('cast') && p.energy >= 100) {
       p.energy = 20 * hasMark('soul');
       p.cast = 0.58;
       p.atk = 0;
@@ -1357,11 +1606,12 @@ function heroStep(dt, controls) {
       Sound.fx('cast');
       burst(p.x, p.y - 22, '#66edff', 20);
       controls.cast = 0;
-    } else if (controls.dash > 0 && !p.cd) {
+    } else if (controls.dash > 0 && equipped('dash') && !p.cd) {
       if (x) p.dir = sign(x);
       p.perfect = false;
       p.dash = 0.19;
-      p.cd = dashCD();
+      p.cd = dashCD() * (1 - 0.06 * rankBonus('dash'));
+      discover('art', 'dash');
       p.atk = 0;
       p.vy = 0;
       p.immune = max(p.immune, 0.28);
@@ -1415,9 +1665,15 @@ function heroStep(dt, controls) {
       G.bullets = G.bullets.filter((q) => q.kind !== 'dark');
       for (const e of G.enemies)
         if (abs(e.x - p.x) < W * 0.63) {
-          hit(e, 5.2 * (1 + 0.35 * hasMark('flame') - 0.2 * hasMark('ash')), sign(e.x - p.x));
+          inflict(e, 'air', 0.65);
+          hit(
+            e,
+            5.2 * (1 + 0.12 * rankBonus('cast')) * (1 + 0.35 * hasMark('flame') - 0.2 * hasMark('ash')),
+            sign(e.x - p.x),
+          );
           fx('bolt', e.x, e.y - 16, 0.46, '#78ffff');
         }
+      discover('art', 'cast');
       G.awake.casts++;
       invoke('fox');
       fx('ring', p.x, p.y - 18, 0.46, '#56efff', { r: 230 });
@@ -1492,20 +1748,12 @@ function enemyStep(e, dt) {
   const stats = ENEMIES[e.type],
     rage = king && e.phase === 3;
   e.flash = max(0, e.flash - dt);
-  if (e.frost > 0) {
-    e.frost = max(0, e.frost - dt);
-    return;
-  }
+  tickStates(e, dt);
+  if (disabled(e)) return;
   if (e.pullTime > 0) {
     e.x += (e.pullTo - e.x) * min(1, dt / e.pullTime);
     e.depth = p.depth || 0;
     e.pullTime -= dt;
-  }
-  if (e.air > 0) {
-    e.air = max(0, e.air - dt);
-    const f = 1 - e.air / 0.65;
-    e.y = e.airBase - 144 * f * (1 - f);
-    return;
   }
   e.x += e.push * dt;
   e.push *= 0.86;
@@ -1533,6 +1781,7 @@ function enemyStep(e, dt) {
       ];
       e.move = king ? cycle[region()][e.seq++ % 4] : e.type;
       if (e.move === 'slam' && d > 95) e.move = 'rush';
+      if (['boar', 'shell', 'rush', 'slam'].includes(e.move)) inflict(e, 'armor', stats[5] + 0.4);
       e.embers = false;
       e.ax = e.x;
       e.ay = e.y;
@@ -1630,7 +1879,12 @@ function enemyStep(e, dt) {
       abs(p.x - ex) < r &&
       abs(p.y - 17 - e.y + e.h * 0.5) < h
     )
-      hurt(lordPower(e), sign(p.x - ex) || e.dir, beast?.hex);
+      hurt(
+        lordPower(e),
+        sign(p.x - ex) || e.dir,
+        beast?.hex,
+        { oni: 'daze', boar: 'air', shell: 'stone', scorpion: 'air', slam: 'air', rush: 'daze' }[e.move],
+      );
     if (e.t <= 0) {
       if (!bat && !beast?.fly) e.y = 0;
       startEnemyMove(e, 'recover', king ? (rage ? 0.32 : 0.57) : 0.58);
@@ -1687,7 +1941,12 @@ function bulletStep(q, dt) {
     const p = player();
     const narrow = q.species === 'wheel' || q.species === 'raven' || q.species === 'moth';
     if ((!narrow || withinLane(q, 11)) && abs(p.x - q.x) < 14 && abs(p.y - 17 - q.y) < 21) {
-      hurt(q.dmg, sign(q.vx) || sign(p.x - q.x) || 1, beasts[q.species]?.hex);
+      hurt(
+        q.dmg,
+        sign(q.vx) || sign(p.x - q.x) || 1,
+        beasts[q.species]?.hex,
+        { stag: 'frost', moth: 'stone', drum: 'daze' }[q.species],
+      );
       q.life = 0;
     }
     if (q.y >= 0) {
@@ -1698,6 +1957,7 @@ function bulletStep(q, dt) {
 }
 function beginArena(gate) {
   G.arena = true;
+  G.echoes = [];
   G.pulses = [];
   G.enemies = [];
   G.bullets = [];
@@ -1712,6 +1972,7 @@ function beginArena(gate) {
 }
 function nextStage() {
   G.stage++;
+  clearStates();
   G.finisher = null;
   G.awake = freshAwake();
   G.feed = [];
@@ -1746,7 +2007,7 @@ function nextStage() {
 }
 function offer(exclude = []) {
   const eligible = Object.keys(abilities).filter(
-    (key) => !exclude.includes(key) && skill(key) < abilities[key][3],
+    (key) => !exclude.includes(key) && (key !== 'fire' || G.ranks.dash) && skill(key) < abilities[key][3],
   );
   const cards = [];
   while (eligible.length && cards.length < 3)
@@ -1777,7 +2038,7 @@ function instructions() {
   } else if (G.guide === 1 && p.x > 445) {
     hint(keyboard ? '连按跳跃二段跳　·　收集空中御符' : '连按跳跃键二段跳　·　收集空中御符', 3.5);
     G.guide++;
-  } else if (G.guide === 2 && p.energy >= 100) {
+  } else if (G.guide === 2 && equipped('cast') && p.energy >= 100) {
     hint(keyboard ? '灵力已满　·　释放狐火绝技' : '灵力已满　·　点击蓝色狐火', 3);
     G.guide++;
   }
@@ -1814,7 +2075,7 @@ function step(dt) {
     if (!G.end) changeMode('camp');
     return;
   }
-  if (tickCut(dt)) return;
+  if (!disabled(p) && tickCut(dt)) return;
   G.awake.lock = max(0, G.awake.lock - dt);
   while (G.feed.length && G.feed[G.feed.length - 1].life <= 0) G.feed.pop();
   for (const notice of G.feed) notice.life -= dt;
@@ -1823,12 +2084,18 @@ function step(dt) {
   G.hintTime -= dt;
   G.boost = max(0, G.boost - dt);
   if ((G.streakTime -= dt) <= 0) G.streak = 0;
+  tickStates(p, dt);
+  tickTechniques(dt);
   tickForms(dt);
   if (G.end) return;
   battleTick(dt);
   if (G.fallen || G.end) return;
   if (!G.auto) instructions();
-  heroStep(dt, G.auto ? pilot() : input);
+  if (disabled(p)) {
+    input.strike = input.jump = input.cast = input.dash = 0;
+    p.hurt = max(0.02, p.hurt);
+    heroStep(dt, { x: 0, depth: 0, jump: 0, dash: 0, cast: 0, strike: 0 });
+  } else heroStep(dt, G.auto ? pilot() : input);
   const gate = arenaGate();
   if (!G.arena && p.x >= gate - 94) beginArena(gate);
   else if (
@@ -1858,6 +2125,7 @@ function step(dt) {
   if (G.xp >= xpNeed() && !G.end && !(G.finisher?.life > 0.75)) {
     G.xp -= xpNeed();
     G.level++;
+    G.points++;
     G.cards = offer();
     if (G.cards.length) {
       Sound.fx('level');

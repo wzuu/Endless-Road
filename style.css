@@ -692,33 +692,9 @@ h1 img {
   width: 26rem;
   height: 26rem;
 }
-#actions .dash {
-  right: 64rem;
-  bottom: 1rem;
-}
 #actions .jump {
   right: 0;
   bottom: 58rem;
-}
-#actions .cast {
-  right: 87rem;
-  bottom: 36rem;
-  color: #8ee4f1;
-  border-color: #76ccdf;
-  background: radial-gradient(#379ba4cd, #174567e0);
-}
-#actions .cast.ready {
-  color: white;
-  box-shadow:
-    0 0 8rem #02e5ff,
-    inset 0 0 8rem 2rem #06eeff;
-  background: #117082;
-  animation: power 1s infinite alternate;
-}
-@keyframes power {
-  to {
-    filter: brightness(1.4);
-  }
 }
 /* Menus */
 #overlay {
@@ -1169,47 +1145,33 @@ h2:after {
   border-color: currentColor;
   background: radial-gradient(ellipse at 38% 25%, var(--glint), #191329e6 83%);
 }
-#arts .lift {
+#arts .slot0 {
+  right: 64rem;
+  bottom: 1rem;
+  --glint: #ba6127;
+}
+#arts .slot1 {
   right: 46rem;
   bottom: 44rem;
-  color: #ffe099;
-  --glint: #bc632a;
+  --glint: #306a89;
 }
-#arts .guard {
-  right: 81rem;
-  bottom: 75rem;
-  color: #8beaff;
-  --glint: #2860a2;
+#arts .slot2 {
+  right: 106rem;
+  bottom: 1rem;
+  --glint: #287364;
 }
-#arts .storm {
-  right: 39rem;
-  bottom: 91rem;
-  color: #ebc0ff;
-  --glint: #834cbe;
+#arts .slot3 {
+  right: 88rem;
+  bottom: 48rem;
+  --glint: #6f499d;
 }
-#arts .mend {
-  right: 111rem;
-  bottom: 0;
-  color: #9affbf;
-  --glint: #188460;
+#arts .slot4 {
+  right: 54rem;
+  bottom: 87rem;
+  --glint: #a64a63;
 }
-#arts .bladeArc {
-  right: 0;
-  bottom: 103rem;
-  color: #abfff6;
-  --glint: #278590;
-}
-#arts .pull {
-  right: 122rem;
-  bottom: 76rem;
-  color: #f5affe;
-  --glint: #80387f;
-}
-#arts .glaze {
-  right: 129rem;
-  bottom: 36rem;
-  color: #caeeff;
-  --glint: #497fcd;
+#arts .charged {
+  box-shadow: 0 0 7rem #65f8ff;
 }
 #actions kbd {
   display: none;
@@ -1249,19 +1211,28 @@ h2:after {
 }
 #markBar {
   position: absolute;
-  bottom: max(7rem, env(safe-area-inset-bottom));
-  left: calc(50% - 25rem);
-  transform: translateX(-50%) scale(var(--pad, 1));
-  z-index: 2;
-  min-height: 28rem;
-  min-width: 45rem;
-  gap: 3rem;
-  color: #f8da96;
+  bottom: max(9rem, env(safe-area-inset-bottom));
+  left: calc(var(--left) + 77rem);
+  width: 128rem;
+  min-height: 21rem;
+  gap: 2rem;
+  color: #ffe293;
   font-size: 8rem;
+  flex-direction: column-reverse;
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+#markBar > span {
+  display: flex;
+  gap: 2rem;
 }
 #markBar:has(> svg) {
+  width: 43rem;
+  flex-direction: row;
+  align-items: center;
   background: #21182ac2;
   clip-path: var(--step);
+  justify-content: center;
 }
 .sigil {
   position: relative;
@@ -1488,7 +1459,8 @@ h2:after {
   padding: 2rem 12rem 6rem;
   min-width: 38rem;
 }
-#traits i {
+#traits i,
+#markBar i {
   width: 11rem;
   height: 11rem;
   background: #3c2330;
@@ -1496,7 +1468,8 @@ h2:after {
   color: #ffda8b;
   box-shadow: 0 1rem 2rem #160d1f;
 }
-#traits svg {
+#traits svg,
+#markBar svg {
   width: 8rem;
   height: 8rem;
 }
@@ -1555,26 +1528,20 @@ h2:after {
     display: none;
   }
 }
-#markBar .relics {
-  display: flex;
-  position: absolute;
-  bottom: 100%;
-  gap: 3rem;
+#markBar i {
+  color: #9ff4f0;
+  border-color: #64bfc1;
+  background: #153141;
 }
-.relics .sigil {
-  width: 16rem;
-  height: 16rem;
-  color: #ffe397;
-  border-color: #ffc869;
-  background: #472738;
+#markBar .bad {
+  color: #ff9a94;
+  border-color: #f2696d;
+  background: #481f36;
 }
-.relics svg {
-  transform: none;
-  width: 10rem;
-  height: 10rem;
-}
-.relics .sigil:after {
-  display: none;
+#markBar .state,
+#markBar .paid {
+  color: #ffde95;
+  border-color: #ffbe4f;
 }
 .marks .relicText {
   color: #ffd78a;
@@ -1834,8 +1801,7 @@ h2:after {
   -webkit-user-select: text;
 }
 
-.panel.bindings,
-.panel.manuals {
+.panel.bindings {
   width: 374rem;
   padding: 13rem 15rem;
 }
@@ -1882,20 +1848,190 @@ h2:after {
   background: #ffd07a;
   color: #301524;
 }
-.manuals .sealGrid > div {
-  height: 37rem;
-  padding: 3rem 4rem;
-}
-.manuals .sealGrid small {
-  white-space: normal;
-  line-height: 1.22;
-}
-.manuals .sealGrid svg {
-  color: #8adfff;
-}
-.manuals .row {
-  margin-top: 8rem;
-}
 .settings .row {
   margin-top: 7rem;
+}
+.panel.academy {
+  width: 376rem;
+  padding: 7rem 12rem;
+  background: linear-gradient(130deg, #37283b, #181629 64%, #33273f);
+}
+.studyHead,
+.schools,
+.artLine,
+.slotsRow,
+.training {
+  display: flex;
+  align-items: center;
+  gap: 4rem;
+}
+.studyHead {
+  height: 20rem;
+  color: #ffe4ae;
+  justify-content: space-between;
+}
+.studyHead strong {
+  letter-spacing: 1rem;
+  font-size: 13rem;
+}
+.studyHead span {
+  flex: 1;
+  font-size: 9rem;
+  color: #ffdc75;
+}
+.studyHead .tool {
+  position: relative;
+  width: 18rem;
+  height: 18rem;
+}
+.studyHead .tool svg {
+  width: 8rem;
+  height: 8rem;
+}
+.schools,
+.slotsRow,
+.training {
+  margin: 5rem 0;
+}
+.school,
+.equipSlot,
+.train {
+  flex: 1;
+  height: 20rem;
+  background: #231f35;
+  border: 0.75rem solid #64546b;
+  font-size: 8.5rem;
+}
+.school {
+  color: var(--tone);
+}
+.school.current {
+  background: #463449;
+  border-color: var(--tone);
+  box-shadow: inset 0 -2rem var(--tone);
+}
+.artLine {
+  height: 24rem;
+  text-align: left;
+  background: #171426;
+  padding: 0 4rem;
+  border-left: 1rem solid #52445b;
+  font:
+    8rem Arial,
+    Road,
+    sans-serif;
+  color: #c7bdd7;
+}
+.artLine + .artLine {
+  margin-top: 1rem;
+}
+.artLine.known {
+  background: linear-gradient(90deg, #36314a, #201c35);
+  border-color: var(--tone);
+}
+.artLine i {
+  width: 20rem;
+  color: var(--tone);
+}
+.artLine > div {
+  flex: 1;
+}
+.artLine strong {
+  font:
+    900 9rem Road,
+    serif;
+  color: var(--tone);
+}
+.artLine small {
+  font-size: 7.5rem;
+  line-height: 10rem;
+  display: block;
+}
+.artLine > small {
+  min-width: 36rem;
+  text-align: center;
+}
+.academy .raise,
+.mount,
+.acquire,
+.worn {
+  font-size: 8rem;
+  height: 17rem;
+  min-width: 38rem;
+  color: #ffe4ad;
+  background: #483349;
+  border: 0.7rem solid #c19065;
+  padding: 0 4rem;
+}
+.academy .raise {
+  min-width: 19rem;
+  color: #92e9ff;
+  border-color: #629eb2;
+  background: #213451;
+}
+.academy button:disabled {
+  opacity: 0.52;
+}
+.academy .acquire {
+  color: #26172a;
+  background: #ffca66;
+  border-color: #ffeda2;
+  text-shadow: none;
+}
+.academy .worn {
+  color: #92efe3;
+  border-color: #65c0ab;
+  background: #21414a;
+}
+.equipSlot b {
+  font: bold 9rem Arial;
+  color: #fabf66;
+}
+.equipSlot.selected {
+  border-color: #f6cb82;
+  background: #513745;
+}
+.academy p {
+  font-size: 7.5rem;
+  line-height: 10rem;
+}
+.academy .row {
+  margin-top: 4rem;
+}
+.academy.camp p {
+  margin-top: 6rem;
+}
+.train {
+  font-size: 8rem;
+}
+#openSkills {
+  color: #ffda8b;
+}
+
+.marks:has(.relicText) .sealGrid {
+  min-height: 0;
+}
+.marks:has(.relicText) .sealGrid > div {
+  height: 28rem;
+}
+.marks:has(.relicText) {
+  padding-block: 10rem;
+}
+.marks .relicText {
+  font-size: 7.5rem;
+  line-height: 1.3;
+}
+.panel.academy .train {
+  white-space: nowrap;
+}
+
+.academy .acquire.preferred {
+  box-shadow: 0 0 6rem #ffa343;
+  outline: 1rem solid white;
+}
+.academy .artLine .acquire {
+  min-width: 43rem;
+}
+.academy .schools .school {
+  min-width: 0;
 }

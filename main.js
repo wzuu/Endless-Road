@@ -36,12 +36,10 @@ const stick = $('#stick'),
   nub = $('#nub'),
   stickArea = $('#stickArea');
 let keymap = loadBindings(meta.bindings);
-$('#arts').innerHTML = Object.entries(arts)
-  .map(
-    ([id, [name, glyph]]) =>
-      `<button class="${id}" data-act="${id}" aria-label="${name}">${icon(glyph)}<b></b></button>`,
-  )
+$('#arts').innerHTML = ['lift', ...slotKeys.slice(0, 4)]
+  .map((id, i) => `<button hidden class="slot${i}" data-act="${id}"><i></i><b></b></button>`)
   .join('');
+const skillButtons = [...document.querySelectorAll('#arts button')];
 const actButtons = [...document.querySelectorAll('#actions button')];
 for (const el of actButtons) el.append(document.createElement('kbd'));
 refreshKeys();
@@ -124,6 +122,9 @@ function changeMode(next) {
   if (!((mode === 'run' && next === 'level') || (mode === 'level' && next === 'run'))) resetInput();
   else input.jump = input.strike = input.dash = input.cast = 0;
   mode = next;
+  if (next === 'camp' && pendingStudy())
+    pathIndex = paths.findIndex((path) => path[2].includes(preferredArt()));
+  if (next === 'pause') selectedSlot = max(0, G.deck.indexOf(null));
   home.hidden = next !== 'title';
   play.hidden = next !== 'run';
   if (next === 'title') {
@@ -254,10 +255,14 @@ function profile() {
     ['暴击率', round(100 * critChance()) + '%'],
     ['攻速', round(attackSpeed() * 100) + '%'],
     ['总减伤', round(reduction() * 100) + '%'],
-    ['闪避冷却', dashCD().toFixed(2) + ' 秒'],
+    [
+      '闪避冷却',
+      equipped('dash') ? (dashCD() * (1 - 0.06 * rankBonus('dash'))).toFixed(2) + ' 秒' : '未装配',
+    ],
     ['移动速度', (moveSpeed() / 10).toFixed(1) + ' m/s'],
   ];
   const status = [
+    '属性点 ' + G.points,
     G.oil ? '磨刀石 +18%' : '',
     G.ward ? '护盾生效' : '',
     G.revive ? '御符复生' : '御符 ' + G.seals + '/3',
@@ -286,6 +291,7 @@ function profile() {
       '</p>' +
       row(
         btn('auto', G.auto ? '关闭自动' : '开启自动'),
+        btn('manuals', '剑技修行'),
         btn('skills', '技能联动'),
         btn('resume', '继续旅程', 'primary'),
       ),
@@ -314,7 +320,7 @@ function skillList() {
   );
 }
 function choiceTools() {
-  choiceTime = G.auto ? (mode === 'level' ? 3 : 4) : 0;
+  choiceTime = G.auto ? (mode === 'level' ? 3 : pendingStudy() ? 8 : 4) : 0;
   suggested = G.auto ? autoChoice() : '';
   const reroll =
     mode === 'level' &&
@@ -353,7 +359,13 @@ function tickChoice(dt) {
   if (!G?.auto || !['level', 'camp'].includes(mode) || document.hidden || !document.hasFocus()) return;
   choiceTime -= dt;
   if (choiceTime <= 0) command(suggested);
-  else setText($('#timer'), ceil(choiceTime) + ' 秒后选择');
+  else
+    setText(
+      $('#timer'),
+      ceil(choiceTime) +
+        ' 秒后选择' +
+        (suggested.startsWith('study-') ? ' · ' + arts[suggested.slice(6)][0] : ''),
+    );
 }
 
 let bookPage = 0;
@@ -369,20 +381,53 @@ function relics() {
     G.boost > 0 && ['fire', '赤焰 +60% · ' + ceil(G.boost) + '秒'],
   ].filter(Boolean);
 }
+function playerStates() {
+  const p = G.p;
+  return [
+    ...Object.entries(combatStates)
+      .filter(([id]) => p[id] > 0)
+      .map(([id, [name, glyph, desc]]) => [glyph, name + ' ' + p[id].toFixed(1) + '秒 · ' + desc, id]),
+    !equipped('cast') && p.energy >= 100 && ['shield', '灵力护体 · 满灵力抵挡一次伤害'],
+    G.guard > 0 && ['turn', '镜返 ' + ceil(G.guard) + '秒'],
+    p.immune > 0 && ['wing', '无敌 ' + p.immune.toFixed(1) + '秒'],
+    ...relics(),
+  ].filter(Boolean);
+}
 function markHud() {
   const el = $('#markBar'),
-    ids = Object.keys(G.marks);
-  const items = relics();
-  const stamp = G.paid.join(',') + items.join('/') + '|' + ids.map((k) => k + ceil(G.marks[k])).join('/');
+    items = [
+      ...playerStates(),
+      ...Object.keys(G.marks).map((k) => [
+        sealsBook[k][1],
+        sealsBook[k][0] + ' ' + ceil(G.marks[k]) + '秒',
+        k,
+      ]),
+    ];
+  const stamp = items.join('|');
   if (el.dataset.stamp === stamp) return;
   el.dataset.stamp = stamp;
-  el.innerHTML = ids.length ? ids.map((k) => sealIcon(k, G.marks[k])).join('') : icon('book') + ' 状态';
-  if (items.length)
-    el.innerHTML +=
-      '<span class="relics">' +
-      items.map(([glyph, name]) => '<i class="sigil" title="' + name + '">' + icon(glyph) + '</i>').join('') +
-      '</span>';
-  el.setAttribute('aria-label', '查看状态 ' + ids.map((k) => sealsBook[k][0]).join(' '));
+  const rows = [];
+  for (let i = 0; i < items.length; i += 10)
+    rows.push(
+      '<span>' +
+        items
+          .slice(i, i + 10)
+          .map(([glyph, title, k]) => {
+            const cls =
+              afflictions[k] || ['air', 'daze', 'frost', 'stone'].includes(k)
+                ? 'bad'
+                : G.paid.includes(k)
+                  ? 'paid'
+                  : combatStates[k]
+                    ? 'state'
+                    : '';
+            return `<i class="${cls}" title="${title}">${icon(glyph)}</i>`;
+          })
+          .join('') +
+        '</span>',
+    );
+  el.innerHTML = rows.join('') || icon('book') + ' 状态';
+  el.setAttribute('aria-label', '查看状态 ' + items.map((item) => item[1]).join(' '));
 }
 function markPanel() {
   const pool = bookPage > 4 ? afflictions : blessings;
@@ -397,11 +442,11 @@ function markPanel() {
     .join('');
   const guide = bookPage
     ? '数字为持续秒数 · 增益最多五种，减益最多两种'
-    : '回春净化全部减益，瞬闪净化一种 · 点击图鉴查看全部 50 种';
+    : '未装狐火时，满灵力抵挡一次攻击　·　上挑起手可招架';
   const extra =
-    !bookPage && relics().length
+    !bookPage && playerStates().length
       ? '<p class="relicText">' +
-        relics()
+        playerStates()
           .map((v) => v[1])
           .join('　') +
         '</p>'
@@ -681,6 +726,125 @@ function feedHUD() {
   });
 }
 
+let pathIndex = 0,
+  selectedSlot = 0;
+function skillPanel(draft) {
+  const [title, tint, ids] = paths[pathIndex];
+  const tabs = paths
+    .map(([name, color, keys], i) =>
+      btn(
+        'path-' + i,
+        name + ' ' + keys.filter((k) => G.ranks[k]).length + '/5',
+        'school' + (i === pathIndex ? ' current' : ''),
+        'style="--tone:' + color + '"',
+      ),
+    )
+    .join('');
+  const rows = ids
+    .map((k, i) => {
+      const [name, glyph, , desc] = arts[k],
+        rank = G.ranks[k] || 0,
+        slot = G.deck.indexOf(k);
+      const ct =
+        k === 'cast'
+          ? '灵力 100'
+          : +(k === 'dash' ? dashCD() * (1 - 0.06 * rankBonus(k)) : artCD(k)).toFixed(2) + ' 秒';
+      const improve =
+        rank && rank < 5
+          ? btn('train-' + k, '＋', 'raise', G.points ? 'aria-label="强化' + name + '"' : 'disabled')
+          : '';
+      const action = !rank
+        ? G.lessons
+          ? btn(
+              'study-' + k,
+              (draft ? keyLabel(['pick0', 'pick1', 'pick2', 'reroll', 'record'][i]) + ' ' : '') + '习得',
+              'acquire',
+            )
+          : '<small>未习得</small>'
+        : draft
+          ? '<small>已习得</small>'
+          : btn(
+              'equip-' + k,
+              slot === selectedSlot ? '卸下' : slot >= 0 ? '换位' : '装配',
+              slot === selectedSlot ? 'worn' : 'mount',
+            );
+      return `<div class="artLine ${rank ? 'known' : ''}"><i>${icon(glyph)}</i><div><strong>${name}</strong>　${rank ? 'Lv.' + rank + '　' : ''}${ct}<small>${desc}</small></div>${draft ? '' : improve}${action}</div>`;
+    })
+    .join('');
+  const slots = G.deck
+    .map((k, i) =>
+      btn(
+        'slot-' + i,
+        '<b>' + keyLabel(slotKeys[i]) + '</b>' + (k ? arts[k][0] : '空位'),
+        'equipSlot' + (i === selectedSlot ? ' selected' : ''),
+      ),
+    )
+    .join('');
+  const train = (id, text, cap = false) =>
+    btn('train-' + id, text + (cap ? ' · 满级' : ' ＋'), 'train', G.points && !cap ? '' : 'disabled');
+  const footer = draft
+    ? '<p>每位首领可学一招　·　有空位时自动装配</p>'
+    : '<div class="slotsRow">' +
+      slots +
+      '</div><div class="training">' +
+      train('lift', '上挑 Lv.' + G.ranks.lift, G.ranks.lift >= 5) +
+      train('strength', '力量 ' + G.strength + ' · 攻击 +2.5%') +
+      train('vitality', '体魄 ' + G.vitality + ' · 体力 +6') +
+      '</div><p>先选槽位再装配　·　每级冷却 −6%，狐火每级增伤 12%</p>';
+  return `<div class="studyHead"><strong>${draft ? '首领传承' : '剑技修行'}</strong><span>属性点 ${G.points}　可习得 ${G.lessons}</span>${draft ? '' : btn('resume', '继续战斗', 'mount') + btn('back', icon('close'), 'tool', 'aria-label="返回"')}</div>
+ <div class="schools">${tabs}</div><div class="artRows" style="--tone:${tint}">${rows}</div>${footer}`;
+}
+function skillCommand(cmd) {
+  const [action, value] = cmd.split('-');
+  if (action === 'path') pathIndex = +value;
+  else if (action === 'slot') selectedSlot = +value;
+  else if (action === 'study' && studyArt(value)) {
+    Sound.fx('learn');
+    const slot = G.deck.indexOf(value);
+    toast(
+      '习得「' +
+        arts[value][0] +
+        '」' +
+        (slot < 0 ? ' · 请在技能面板装配' : ' · 已装配 ' + keyLabel(slotKeys[slot])),
+    );
+    if (slot >= 0) selectedSlot = slot;
+    if (pendingStudy()) pathIndex = paths.findIndex((path) => path[2].includes(preferredArt()));
+  } else if (action === 'train' && train(value)) Sound.fx('gem');
+  else if (action === 'equip' && equipArt(value, selectedSlot)) {
+    Sound.fx('learn');
+    const empty = G.deck.indexOf(null);
+    if (empty >= 0) selectedSlot = empty;
+  } else return false;
+  save();
+  show(page);
+  return true;
+}
+function artHud() {
+  const p = G.p;
+  for (const [i, el] of skillButtons.entries()) {
+    const k = i === 0 ? 'lift' : G.deck[i - 1];
+    el.hidden = !k;
+    if (!k) continue;
+    if (el.dataset.skill !== k) {
+      el.dataset.skill = k;
+      el.querySelector('i').innerHTML = icon(arts[k][1]);
+      el.setAttribute('aria-label', arts[k][0]);
+      el.title = keyLabel(el.dataset.act) + ' · ' + arts[k][3];
+      el.style.color = paths.find((path) => path[2].includes(k))?.[1] || '#ffe099';
+    }
+    const left = k === 'dash' ? p.cd : G.cool[k] || 0;
+    const fill =
+      k === 'cast'
+        ? p.energy
+        : 100 * (1 - left / (k === 'dash' ? dashCD() * (1 - 0.06 * rankBonus(k)) : artCD(k)));
+    setText(el.querySelector('b'), left ? ceil(left) : '');
+    el.classList.toggle('cooling', left > 0);
+    el.classList.toggle('charged', k === 'cast' && p.energy >= 100);
+    el.style.setProperty('--fill', round(clamp(fill, 0, 100)) + '%');
+  }
+  setText($('#openSkills span'), '剑技' + (G.points ? ' ＋' + G.points : ''));
+}
+
 function show(to) {
   if (to !== quickPage) quickPage = '';
   if (to !== 'bindings') captureKey = '';
@@ -726,18 +890,7 @@ function show(to) {
       html = bindingsPanel();
       break;
     case 'manuals':
-      html = panelTitle(
-        '主动技能',
-        '<div class="sealGrid">' +
-          Object.entries(arts)
-            .map(
-              ([id, [name, glyph, cd, desc]]) =>
-                `<div><i>${icon(glyph)}</i><div><strong>${name} · ${keyLabel(id)}</strong>　${cd} 秒<small>${desc}</small></div></div>`,
-            )
-            .join('') +
-          '</div>' +
-          row(btn('forms', '被动剑谱'), btn('bindings', '按键设置'), btn('back', '返回')),
-      );
+      html = skillPanel(false);
       break;
     case 'profile':
       html = profile();
@@ -868,10 +1021,10 @@ function show(to) {
         [
           ['pad', '移动', '摇杆走位　/　' + ['up', 'down', 'left', 'right'].map(keyLabel).join(' ')],
           ['sword', '连斩', '按住刀键连续攻击　/　' + keyLabel('attack')],
-          ['lift', '上挑', '挑空小怪后追击　/　' + keyLabel('lift')],
+          ['lift', '上挑', '挑空小怪，出招时可招架　/　' + keyLabel('lift')],
           ['jump', '二段跳', '跳起后再按一次　/　' + keyLabel('jump')],
-          ['dash', '闪避', '穿过攻击可回复灵力　/　' + keyLabel('dash')],
-          ['fire', '狐火', '蓝条蓄满后释放绝技　/　' + keyLabel('cast')],
+          ['book', '剑技', '击败首领习得，升级加点　/　' + keyLabel('manuals')],
+          ['fire', '技能槽', '最多装配四招　/　' + slotKeys.slice(0, 4).map(keyLabel).join(' ')],
         ]
           .map(([glyph, title, desc]) =>
             lineRow('<i>' + icon(glyph) + title + '</i>', '<span>' + desc + '</span>'),
@@ -891,7 +1044,7 @@ function show(to) {
         '习得新技',
         '<p>等级 ' +
           G.level +
-          '　·　选择一项本局强化</p><div class="choices">' +
+          '　·　属性点 +1　·　选择一项本局强化</p><div class="choices">' +
           G.cards
             .map((k, i) => {
               const [name, glyph, col, , desc] = abilities[k];
@@ -903,6 +1056,10 @@ function show(to) {
       );
       break;
     case 'camp':
+      if (pendingStudy()) {
+        html = skillPanel(true);
+        break;
+      }
       html = panelTitle(
         '鬼将已破',
         '<p>斩获 40 金币　·　择一祝福，前往' +
@@ -917,6 +1074,7 @@ function show(to) {
       break;
   }
   panel.className = 'panel ' + (page === 'shrine' ? 'shop' : page === 'help' ? 'guide' : page);
+  if (page === 'manuals' || (page === 'camp' && pendingStudy())) panel.classList.add('academy');
   if (page === 'level' || page === 'camp') html += choiceTools();
   panel.innerHTML = html;
   for (const el of panel.querySelectorAll('canvas[data-foe]')) {
@@ -929,7 +1087,7 @@ function show(to) {
     Actors.enemy(ctx, isLord ? 'boss' : key, 0, 0, 1, 'idle', 0, 0, isLord ? +key.at(-1) : 0);
   }
   if (G?.auto && (page === 'level' || page === 'camp'))
-    panel.querySelector('[data-cmd="' + suggested + '"]').classList.add('preferred');
+    panel.querySelector('[data-cmd="' + suggested + '"]')?.classList.add('preferred');
   overlay.hidden = false;
 }
 function back() {
@@ -981,6 +1139,7 @@ function command(cmd) {
     show('bindings');
     return;
   }
+  if ((page === 'manuals' || (page === 'camp' && pendingStudy())) && skillCommand(cmd)) return;
   if (cmd === 'share') {
     shareGame();
     return;
@@ -1018,6 +1177,10 @@ function command(cmd) {
   if (cmd === 'market') {
     pause();
     if (mode === 'pause') show('market');
+    return;
+  }
+  if (cmd === 'manuals' && mode === 'run') {
+    openShortcut(cmd);
     return;
   }
   if ((cmd === 'manuals' || cmd === 'forms') && mode === 'pause') {
@@ -1143,6 +1306,7 @@ function command(cmd) {
     case 'rest':
     case 'gift':
     case 'edge':
+      if (mode !== 'camp' || pendingStudy()) return;
       if (cmd === 'rest') heal(G.p.max);
       if (cmd === 'gift') {
         G.p.energy = 100;
@@ -1210,13 +1374,16 @@ for (const name of [
   '#boss .bar>div',
   '#hint',
   '#streak',
-  '.cast',
-  '.dash',
 ])
   ui[name] = $(name);
 const autoButton = $('#auto');
 function activeTraits(e) {
-  const list = [lordTraits[region()]];
+  const list = [
+    lordTraits[region()],
+    ...Object.keys(combatStates)
+      .filter((k) => e[k] > 0)
+      .map((k) => combatStates[k]),
+  ];
   if (e.phase >= 2) list.push(lordTraits[3]);
   if (e.phase >= 3) list.push(lordTraits[4]);
   if (e.mark > 0) list.push(lordTraits[5]);
@@ -1254,7 +1421,7 @@ function hud() {
     );
     bar('#boss .bar>div', e.hp / e.max);
     const traits = ui['#traits'],
-      stamp = region() + '-' + e.phase + '-' + (e.mark > 0);
+      stamp = region() + '-' + e.phase + '-' + (e.mark > 0) + '-' + (e.armor > 0);
     if (traits.dataset.stamp !== stamp) {
       traits.dataset.stamp = stamp;
       traits.innerHTML = activeTraits(e)
@@ -1275,22 +1442,13 @@ function hud() {
   setText(ui['#streak'], G.streak > 2 ? G.streak + ' 连击' : '');
   setText(ui['#hint'], G.hint);
   ui['#hint'].style.opacity = G.hintTime > 0 && !summary ? '1' : '0';
-  for (const key in arts) {
-    const button = $('#arts .' + key),
-      left = G.cool[key] || 0;
-    setText(button.querySelector('b'), left ? ceil(left) : '');
-    button.classList.toggle('cooling', left > 0);
-    button.style.setProperty('--fill', round(100 - (left / arts[key][2]) * 100) + '%');
-  }
-  ui['.cast'].classList.toggle('ready', p.energy >= 100);
-  ui['.cast'].style.setProperty('--fill', round(p.energy) + '%');
-  ui['.dash'].style.setProperty('--fill', round(100 * (1 - p.cd / dashCD())) + '%');
+  artHud();
 }
 
 document.getElementById('seals').innerHTML = '<b></b><b></b><b></b>';
 const seals = [...document.querySelectorAll('#seals b')];
 function updateInput() {
-  const down = new Set([...pointers.values(), ...[...keys].map(actionFor)]);
+  const down = new Set([...pointers.values(), ...[...keys].map((key) => slotAction(actionFor(key)))]);
   input.x = Number(down.has('right')) - Number(down.has('left')) || stickInput;
   input.depth = Number(down.has('down')) - Number(down.has('up')) || stickY;
   input.attack = down.has('attack');
@@ -1298,9 +1456,16 @@ function updateInput() {
   nub.style.transform = 'translate(' + round(input.x * 14) + 'rem,' + round(input.depth * 14) + 'rem)';
 }
 function press(k) {
-  if (G.cut) return;
+  if (G.cut || disabled(G.p)) return;
+  if (slotKeys.includes(k)) {
+    k = G.deck[slotKeys.indexOf(k) % 4];
+    if (!k) {
+      hint('空槽位 · 击败首领后可习得剑技', 1);
+      return;
+    }
+  }
   manual();
-  if (arts[k]) {
+  if (arts[k] && k !== 'dash' && k !== 'cast') {
     if (G.cool[k] > 0) hint(arts[k][0] + '冷却中', 0.8);
     else if (k === 'mend' && G.p.hp === G.p.max && !afflicted()) hint('体力已满', 0.8);
     else if (k === 'storm' && !G.enemies.some((e) => e.hp > 0 && abs(e.x - G.p.x) < W * 0.65))

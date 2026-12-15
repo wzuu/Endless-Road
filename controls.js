@@ -20,14 +20,14 @@ const keyGroups = [
   [
     '主动技能',
     {
-      dash: ['闪避', 'KeyA'],
-      guard: ['镜返', 'KeyS'],
-      storm: ['天雷', 'KeyD'],
-      cast: ['狐火', 'KeyF'],
-      bladeArc: ['月弧斩', 'KeyQ'],
-      pull: ['引星诀', 'KeyW'],
-      glaze: ['霜华阵', 'KeyE'],
-      mend: ['回春', 'KeyR'],
+      dash: ['槽位 1', 'KeyA'],
+      guard: ['槽位 2', 'KeyS'],
+      storm: ['槽位 3', 'KeyD'],
+      cast: ['槽位 4', 'KeyF'],
+      bladeArc: ['槽位 1 · 副键', 'KeyQ'],
+      pull: ['槽位 2 · 副键', 'KeyW'],
+      glaze: ['槽位 3 · 副键', 'KeyE'],
+      mend: ['槽位 4 · 副键', 'KeyR'],
     },
   ],
   [
@@ -58,6 +58,9 @@ const keyGroups = [
     },
   ],
 ];
+// Keep the saved action IDs as primary and secondary bindings for four slots.
+const slotKeys = Object.keys(keyGroups[1][1]);
+const slotAction = (id) => (slotKeys.includes(id) ? slotKeys[slotKeys.indexOf(id) % 4] : id);
 const actionsById = Object.assign({}, ...keyGroups.map((group) => group[1]));
 const validCode = (code) =>
   typeof code === 'string' &&
@@ -130,7 +133,7 @@ function refreshKeys() {
   for (const button of actButtons) {
     const id = button.dataset.act;
     button.querySelector('kbd').textContent = keyLabel(id);
-    button.title = keyLabel(id) + ' · ' + (arts[id]?.[3] || actionsById[id][0]);
+    button.title = keyLabel(id) + ' · ' + (arts[button.dataset.skill]?.[3] || actionsById[id][0]);
   }
   $('.portrait').title = '角色属性 · ' + keyLabel('profile');
   $('#auto').title = '自动战斗 · ' + keyLabel('auto');
@@ -232,11 +235,26 @@ function handleKey(e) {
     if (mode === 'title' && !page) command('start');
     else if (page === 'pause') command('resume');
     else if (page === 'over') command('again');
+    else if (mode === 'camp' && pendingStudy()) command('study-' + preferredArt());
     return;
   }
   if (mode === 'run' && G.cut) return;
   if (id === 'auto' && ['run', 'level', 'camp'].includes(mode)) {
     command('auto');
+    return;
+  }
+  if (page === 'manuals' && (id === 'left' || id === 'right')) {
+    command('path-' + ((pathIndex + (id === 'left' ? 3 : 1)) % 4));
+    return;
+  }
+  if (page === 'manuals' && slotKeys.includes(id)) {
+    command('slot-' + (slotKeys.indexOf(id) % 4));
+    return;
+  }
+  if (mode === 'camp' && pendingStudy()) {
+    if (id === 'left' || id === 'right') command('path-' + ((pathIndex + (id === 'left' ? 3 : 1)) % 4));
+    const pick = ['pick0', 'pick1', 'pick2', 'reroll', 'record'].indexOf(id);
+    if (pick >= 0) command('study-' + paths[pathIndex][2][pick]);
     return;
   }
   if (mode === 'camp' || mode === 'level') {

@@ -45,7 +45,7 @@ test('Double jump clears the road spikes and catches a high seal', () => {
 test('Three seals grant instant revival with full energy', () => {
   const run = game();
   assert.equal(
-    run("G.items.filter(q=>q.type==='seal').forEach(collect);hurt(200,1);advance(15);G.p.hp"),
+    run("G.items.filter(q=>q.type==='seal').forEach(collect);G.p.energy=0;hurt(200,1);advance(15);G.p.hp"),
     100,
   );
   assert.equal(run('G.revive'), false);
@@ -54,11 +54,13 @@ test('Three seals grant instant revival with full energy', () => {
 });
 test('Dash deflects one pending attack and shortens recovery', () => {
   const run = game();
+  run("G.lessons=1;'dash'.split(' ').forEach(studyArt)");
   assert.ok(run('input.dash=.16;advance(8);hurt(100,1);G.p.hp===100 && G.p.cd<dashCD()/2'));
   assert.equal(run('hurt(100,1);G.p.energy'), 45);
 });
 test('Fox fire consumes charge and clears enemy projectiles', () => {
   const run = game();
+  run("G.lessons=1;'cast'.split(' ').forEach(studyArt)");
   assert.ok(
     run(`
     G.enemies=[];const foe=spawn('oni',210);
@@ -117,6 +119,7 @@ test('Reroll excludes previous cards, including near the skill cap', () => {
 });
 test('Active skills respect cooldowns and available targets', () => {
   const run = game();
+  run("G.lessons=3;'mend storm guard'.split(' ').forEach(studyArt)");
   assert.ok(run("G.marks={};G.enemies=[];!useArt('mend')&&!useArt('storm')"));
   assert.ok(run("G.p.hp=40;useArt('mend')&&G.p.hp===72&&!useArt('mend')"));
   assert.ok(run("const target=spawn('oni',G.p.x+40);useArt('storm')&&target.mark===5&&target.hp<target.max"));
@@ -191,6 +194,7 @@ test('All 50 status effects survive saves, tick down and expire', () => {
 });
 test('Mark caps are independent, cleansing works at full HP, clean blocks curses', () => {
   const run = game();
+  run("G.lessons=1;'mend'.split(' ').forEach(studyArt)");
   assert.ok(
     run(`G.marks={};['blade','iron','tempo','mist','gale','pulse','leak','crack','rush'].forEach(k=>grantMark(k,false));
  Object.keys(G.marks).length===7&&!hasMark('iron')&&!hasMark('leak')`),
@@ -208,6 +212,7 @@ test('Periodic effects pulse once per second and poison cannot kill', () => {
 });
 test('Temporary bonuses affect combat without raising boss HP', () => {
   const run = game();
+  run("G.lessons=1;'mend'.split(' ').forEach(studyArt)");
   assert.ok(
     run(
       "G.marks={};const hp=bossHealth();grantMark('blade');grantMark('tempo');grantMark('keen');bossHealth()===hp&&strikeDamage()>16&&attackSpeed()>1&&critChance()>.2",
@@ -248,6 +253,7 @@ test('Each ultimate suspends enemies, projectiles, buffs and cooldowns, landing 
 });
 test('Collection tracks distinct foes, active skills, upgrades, buffs and forms between runs', () => {
   const run = game();
+  run("G.lessons=1;'guard'.split(' ').forEach(studyArt)");
   assert.ok(
     run(`G.enemies=[];let foe=spawn('slime',G.p.x+12);grantMark('blade');learn('power');useArt('guard');invoke('shadow');hit(foe,900);newRun();
  ['foe/slime','mark/blade','skill/power','art/guard','form/shadow'].every(id=>meta.journal[id]>=1)`),
@@ -493,6 +499,7 @@ test('Uppercut launches a normal enemy and a held attack follows up', () => {
 });
 test('Pull, frost and piercing wave have independent cooldowns and persist mid-combo', () => {
   const run = game();
+  run("G.lessons=3;'pull glaze bladeArc'.split(' ').forEach(studyArt)");
   assert.ok(
     run(`
    G.enemies=[];let foe=spawn('oni',G.p.x+120);foe.hp=foe.max=5000;
@@ -511,6 +518,7 @@ test('Pull, frost and piercing wave have independent cooldowns and persist mid-c
 });
 test('Boss cannot be displaced, frozen or launched', () => {
   const run = game();
+  run("G.lessons=2;'glaze pull'.split(' ').forEach(studyArt)");
   assert.ok(
     run(`
    G.p.x=GATE;beginArena(GATE);const e=boss();e.x=G.p.x+30;
@@ -544,4 +552,114 @@ test('Keyboard defaults are unique and remapping a used key swaps bindings acros
   );
   assert.ok(run("captureKey='attack';assignKey('Escape');!captureKey&&keymap.attack==='KeyZ'"));
   assert.ok(run("loadBindings({attack:'KeyZ'}).attack==='KeyX'"));
+});
+
+test('Starting actions, manual input and pilot cannot bypass the four slots', () => {
+  const run = game();
+  assert.ok(
+    run(`
+   G.p.energy=100;G.enemies=[];const foe=spawn('oni',G.p.x+30);
+   input.cast=input.dash=.15;advance(2);
+   G.deck.every(k=>k===null)&&!G.p.cast&&!G.p.dash&&repertoire.every(k=>!useArt(k))
+ `),
+  );
+  assert.ok(
+    run("G.auto=true;advance(30);Object.keys(meta.journal).every(k=>!k.startsWith('art/')||k==='art/lift')"),
+  );
+});
+test('One boss grants a single choice. Learning, swapping, rank and cooldown survive saves', () => {
+  const run = game();
+  assert.ok(
+    run(`
+   G.p.x=GATE;beginArena(GATE);const e=boss();hit(e,100000);hit(e,100000);
+   G.lessons===1&&studyArt('tempest')&&!studyArt('wheel')&&!G.lessons&&G.deck[0]==='tempest'
+ `),
+  );
+  assert.ok(
+    run(`
+   nextStage();G.lessons=4;['wheel','guard','leech','shade'].forEach(studyArt);
+   G.deck.length===4&&!useArt('shade')&&!studyArt('tempest')&&!equipArt('comet',1)&&!equipArt('wheel',4)
+ `),
+  );
+  assert.ok(
+    run(`
+   G.points=6;train('tempest');const shorter=artCD('tempest');
+   useArt('tempest')&&equipArt('shade',0)&&equipArt('tempest',1)&&!useArt('tempest')&&shorter<11
+ `),
+  );
+  assert.ok(
+    run(`
+   G=JSON.parse(JSON.stringify(G));prepareBattle();
+   new Set(G.deck).size===4&&G.deck[1]==='tempest'&&G.cool.tempest===shorter&&G.ranks.tempest===2&&G.points===5&&G.echoes.length===1
+ `),
+  );
+});
+test('Every level earns exactly one point and legacy ranks migrate once', () => {
+  const run = game();
+  assert.ok(
+    run(
+      "G.xp=xpNeed();advance(1);G.points===1&&mode==='level'&&!train('guard')&&train('lift')&&!train('lift')",
+    ),
+  );
+  assert.ok(
+    run(`
+   delete G.points;delete G.lessons;delete G.ranks;delete G.deck;
+   G.level=12;G.bosses=3;prepareBattle();const maxHP=G.p.max;
+   train('vitality');train('strength');studyArt('cast');prepareBattle();
+   G.points===9&&G.lessons===2&&G.p.max===maxHP+6&&G.strength===1&&equipped('cast')
+ `),
+  );
+  assert.ok(
+    run(
+      "train('cast');train('cast');train('cast');train('cast');!train('cast')&&G.ranks.cast===5&&G.points===5",
+    ),
+  );
+});
+test('All twenty specializations are usable and each produces a gameplay effect', () => {
+  const keys = game()('repertoire');
+  assert.equal(new Set(keys).size, 20);
+  for (const id of keys) {
+    const run = game();
+    assert.ok(
+      run(`
+    G.marks={};G.p.hp=50;G.enemies=[];G.p.energy=100;G.lessons=1;studyArt('${id}');
+    const target=spawn('oni',G.p.x+42);target.hp=target.max=10000;target.cd=20;
+    if('${id}'==='dash'||'${id}'==='cast')input['${id}']=.15;
+    else if(!useArt('${id}'))throw Error('cannot cast');
+    advance(180);
+    target.hp<target.max||G.guard>0||G.p.hp>50||G.p.x>150
+  `),
+      id,
+    );
+  }
+});
+test('Both sides resist control with armor and recover from air, frost, stun and stone', () => {
+  for (const id of ['air', 'frost', 'daze', 'stone']) {
+    const run = game();
+    assert.ok(
+      run(`
+    G.marks={};G.guard=G.ward=G.p.immune=0;G.enemies=[];
+    const foe=spawn('oni',200);foe.cd=20;
+    inflict(foe,'armor',.1);inflict(G.p,'armor',.1);hurt(10,1,null,'${id}');
+    !inflict(foe,'${id}',.5)&&!disabled(G.p)&&G.p.hp===90&&!G.p.hurt
+  `),
+      id,
+    );
+    assert.ok(
+      run(`
+    advance(35);G.p.immune=0;hurt(10,1,null,'${id}');input.x=1;inflict(foe,'${id}',.6);
+    G=JSON.parse(JSON.stringify(G));prepareBattle();advance(22);
+    disabled(G.p)&&disabled(G.enemies[0])&&!useArt('lift')
+  `),
+      id,
+    );
+    assert.ok(run('advance(120);!disabled(G.p)&&!disabled(G.enemies[0])&&!inflict(G.p,"daze",1)'), id);
+  }
+});
+test('Full energy defends once without fox fire, and can be reserved by equipping it', () => {
+  const run = game();
+  assert.ok(run('G.p.energy=100;hurt(25,1,null,"stone");G.p.hp===100&&!G.p.energy&&!disabled(G.p)'));
+  assert.ok(
+    run("G.lessons=1;studyArt('cast');G.p.immune=0;G.p.energy=100;hurt(25,1);G.p.hp<100&&G.p.energy===100"),
+  );
 });

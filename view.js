@@ -365,7 +365,7 @@ function heroView(p) {
   }
   Actors.hero(c, x, y, p.dir, pose, phase, G.age);
   c.restore();
-  if (p.energy >= 100 || p.cast) {
+  if ((equipped('cast') && p.energy >= 100) || p.cast) {
     for (let i = 0; i < 3; i++) {
       const a = (i * PI * 2) / 3 + G.age * (p.cast ? 15 : 3),
         r = p.cast ? 36 : 20;
@@ -393,6 +393,42 @@ function effectView(a) {
       const { k, n } = a;
       const t = 1 - (1 - f) ** 3;
       light(0, 0, min(85, r), color, 0.48);
+      if (a.art === 'grave') {
+        for (let i = -3; i <= 3; i++) {
+          const dx = i * 36,
+            h = round((66 - abs(i) * 6) * min(1, t * 1.6));
+          rect(dx - 10, 17 - h, 20, h, '#332244');
+          rect(dx - 8, 19 - h, 16, max(0, h - 2), '#655281');
+          rect(dx - 7, 18 - h, 15, 2, color);
+          line(dx, 26 - h, dx, 42 - h, color, 2);
+          for (const d of [-1, 1]) line(dx, 32 - h, dx + d * 5, 27 - h, color, 2);
+          star(dx, 15 - h, 4, '#fffada');
+        }
+        break;
+      }
+      if (a.art === 'wheel' || a.art === 'lotus' || a.art === 'tempest') {
+        const bloom = a.art === 'lotus';
+        c.scale(1, bloom ? 0.43 : 0.69);
+        const radius = max(3, r * (0.25 + t * 0.74));
+        for (let i = 0; i < 8; i++) {
+          c.save();
+          c.rotate(f * 2.7 + n * 0.81 + (i * PI) / 4);
+          if (bloom) {
+            c.translate(radius * 0.56, 0);
+            c.beginPath();
+            c.ellipse(0, 0, radius * 0.42, 9, 0, 0, 2 * PI);
+            c.lineWidth = 2;
+            c.strokeStyle = color;
+            c.stroke();
+          } else {
+            arc(0, 0, radius, -0.35, 0.04, color, 4);
+            line(radius, 0, radius * 0.48, a.art === 'wheel' ? 13 : -29, color, 3);
+            star(radius, 0, 3, '#ffffee');
+          }
+          c.restore();
+        }
+        break;
+      }
       if (k === 'quake') {
         for (let side of [-1, 1])
           for (let i = 0; i < 7; i++) {
@@ -515,6 +551,32 @@ function renderRun() {
     c.save();
     c.translate(0, round(actor.depth || 0));
     draw(actor);
+    if (actor.hp > 0 && abs(actor.x - G.cam - W / 2) < W / 2 + 40) {
+      const x = actor.x,
+        y = actor.y,
+        h = actor.h || 34;
+      if (actor.armor > 0) {
+        arc(x, y - h * 0.5, h * 0.65, G.age * 3, G.age * 3 + 4.8, '#ffc44d', 2);
+        light(x, y - h * 0.5, h, '#ffb234', 0.27);
+      }
+      if (actor.daze > 0)
+        for (let j = 0; j < 3; j++) {
+          const a = G.age * 7 + j * 2.094;
+          star(x + cos(a) * 13, y - h - 12 + sin(a) * 4, 3, '#ffef7a');
+        }
+      if (actor.stone > 0) {
+        for (let j = 0; j < 4; j++)
+          for (let i = -1; i <= 1; i++) {
+            const u = x + i * 9 - 5 + (j % 2 ? 2 : 0),
+              v = y - j * 8 - 8;
+            rect(u, v, 9, 8, '#444058');
+            rect(u, v, 8, 7, '#8e899b');
+            rect(u, v, 7, 2, '#d7cbd4');
+          }
+      }
+      if (actor === p && actor.frost > 0)
+        for (let i = -2; i <= 2; i++) line(x + i * 5, y, x + i * 7, y - 42 + abs(i) * 8, '#86ebffcd', 4);
+    }
     c.restore();
   }
   const layer = p.depth || 0;
