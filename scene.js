@@ -14,11 +14,26 @@ let W = 480,
   T = 0,
   skyKey = '',
   portrait = false;
+const skies = ['sunset', 'night', 'fire'];
 const images = {};
-function loadArt(name) {
-  const img = (images[name] = new Image());
+async function loadArt(name) {
+  if (name in images) return;
+  images[name] = null;
+  const img = new Image();
   img.src = window.roadArt?.[name] || 'art/' + name + '.webp';
-  return img.decode();
+  try {
+    await img.decode();
+    images[name] = img;
+    skyKey = '';
+  } catch (error) {
+    delete images[name];
+    throw error;
+  }
+}
+function preloadSky(stageIndex) {
+  loadArt(skies[stageIndex % skies.length]).catch(() => {
+    if (G && G.stage === stageIndex) toast('部分场景加载失败，请检查资源后刷新');
+  });
 }
 function resize() {
   portrait = innerWidth < innerHeight;
@@ -265,9 +280,8 @@ function landscape(cam, b, t, home) {
   const shift = home ? 0 : round((0.5 + 0.5 * sin(cam / 880)) * W * drift);
   const key = b + ':' + shift + ':' + home;
   if (skyKey !== key) {
-    const scene = images[['sunset', 'night', 'fire'][b]];
-    const img = scene?.naturalWidth ? scene : images.sunset;
-    if (img?.naturalWidth) {
+    const img = images[skies[b]] || images.sunset;
+    if (img) {
       bg.imageSmoothingQuality = 'high';
       const wide = clamp((W / H - 1.8) * 0.21, 0, 0.115);
       panorama(
@@ -278,7 +292,7 @@ function landscape(cam, b, t, home) {
         round(H * ((home ? 0.935 : 0.93) + wide)),
         b,
       );
-      skyKey = img === scene ? key : '';
+      skyKey = key;
     }
   }
   sunX = (home ? 0.258 : [0.318, 0.873, 0.532][b] * (1 + drift)) * W - shift;

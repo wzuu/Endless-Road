@@ -75,7 +75,9 @@
 python3 -m http.server 3000 --bind 0.0.0.0
 ```
 
-可将目录部署到静态网站，也可运行下列命令，生成包含全部图片、字体、音效和逻辑的单文件版 `dist/Endless-Road.html`。
+在线版直接部署根目录的 `index.html`、`style.css`、全部根目录 JS 文件和 `art/`，保持相对路径。首页仅加载初始场景，进入首领战时预加载下一境背景。读取存档时优先加载当前境，图片未就绪时沿用落日背景。
+
+离线游玩可运行下列命令，生成包含全部图片、字体、音效和逻辑的单文件版 `dist/Endless-Road.html`。
 
 ```sh
 python3 tools/pack.py
@@ -256,4 +258,4 @@ node --test tests/game.test.cjs
 
 ## 发布版本
 
-在仓库根目录运行 `python3 tools/release.py`，脚本先运行测试，再递增首页补丁版本号并生成带版本号的单文件游戏。新增功能时使用 `python3 tools/release.py minor`，大版本更新使用 `python3 tools/release.py major`。脚本只在本地准备版本。使用 `python3 tools/pack.py` 可重新打包同一版本。
+在仓库根目录运行 `python3 tools/release.py`，脚本先运行测试，再递增首页补丁版本号并生成带版本号的单文件游戏。新增功能时使用 `python3 tools/release.py minor`，大版本更新使用 `python3 tools/release.py major`。脚本只在本地准备版本。GitHub Pages 的 `gh-pages` 分支使用上述静态文件，并保留 `.nojekyll` 和 `version.txt`。离线文件单独分发。使用 `python3 tools/pack.py` 可重新打包同一版本。

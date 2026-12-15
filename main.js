@@ -129,6 +129,8 @@ function changeMode(next) {
     effects = [];
     freeze = shake = flash = 0;
   }
+  if (G) preloadSky(G.stage);
+  if (next === 'camp') preloadSky(G.stage + 1);
   if (next === 'run') hud();
   const scene =
     { title: 'title', camp: 'rest', pause: 'pause', over: 'over' }[next] || (G.arena ? 'boss' : 'road');
@@ -1427,6 +1429,7 @@ function hud() {
   setText(ui['#region'], regions[region()]);
   setText(ui['#money strong'], meta.bank);
   seals.forEach((v, i) => v.classList.toggle('lit', i < G.seals && (G.seals !== 3 || G.revive)));
+  if (e && ui['#boss'].hidden) preloadSky(G.stage + 1);
   ui['#boss'].hidden = !e;
   // Keep the fight readable if someone is forced against an arena wall.
   const left = min(p.x, e?.x ?? p.x) - G.cam,
@@ -1638,14 +1641,12 @@ async function boot() {
   audioSettings();
   fullscreenIcon();
   Actors.portrait($('#fox').getContext('2d'), 0, 0);
-  const later = Promise.allSettled(['night', 'fire'].map(loadArt));
   await Promise.all([loadArt('sunset'), loadArt('maple'), loadArt('pines'), $('h1 img').decode()]);
   document.getElementById('veil').className = '';
   ready = true;
   changeMode('title');
   requestAnimationFrame(frame);
   fade();
-  if ((await later).some((r) => r.status === 'rejected')) toast('部分场景加载失败，请检查资源后刷新');
 }
 boot().catch(() => toast('场景加载失败，请检查游戏资源并刷新'));
 // While one finger is held on the stick, secondary touches may not emit click.
