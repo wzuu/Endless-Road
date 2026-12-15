@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#181123">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>无尽之路 · Endless Road</title>
+  <link rel="icon" href="art/fox.svg">
+  <link rel="preload" href="art/sunset.webp" as="image">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="stage">
+    <canvas id="sky" aria-hidden="true"></canvas>
+    <canvas id="world" aria-label="无尽之路 · 横版冒险"></canvas>
+    <div id="vignette"></div>
+    <section id="home" hidden>
+      <header>
+        <h1><img src="art/title.webp" alt="无尽之路"></h1>
+        <div class="subtitle"><i></i>ENDLESS ROAD<i></i></div>
+      </header>
+      <nav class="toolbox">
+        <button class="tool" aria-label="声音" data-cmd="mute"></button>
+        <button class="tool" aria-label="设置" data-cmd="settings"><i data-icon="settings"></i></button>
+        <button class="tool fullscreen" aria-label="全屏" data-cmd="full"></button>
+      </nav>
+      <div class="start">
+        <button class="primary" data-cmd="start"><span></span></button>
+      </div>
+      <nav class="homeNav">
+        <button data-cmd="shrine"><i data-icon="shrine"></i>御守神社</button>
+        <b></b>
+        <button data-cmd="record"><i data-icon="scroll"></i>旅途记录</button>
+        <b></b>
+        <button data-cmd="help"><i data-icon="pad"></i>操作指南</button>
+      </nav>
+      <footer><span id="version">v5.0.0</span><a href="https://github.com/wzuu/Endless-Road" target="_blank" rel="noopener noreferrer">开源地址　github.com/wzuu/Endless-Road ↗</a></footer>
+    </section>
+    <section id="play" hidden>
+      <div id="stats">
+        <div class="portrait"><canvas id="fox" width="32" height="32"></canvas></div>
+        <div class="bars">
+          <div class="bar hp"><div></div><strong></strong></div>
+          <div class="bar energy"><div></div></div>
+          <div class="bar xp"><div></div></div>
+        </div>
+        <small id="level"></small>
+      </div>
+      <div class="distance"><strong id="meters"></strong><small>m</small><span id="region"></span></div>
+      <button id="money" data-cmd="market"><i data-icon="coin"></i><strong></strong> 增益</button>
+      <div id="seals" aria-label="本境御符"></div>
+      <button class="tool" aria-label="暂停" data-cmd="pause"><i data-icon="pause"></i></button>
+      <div id="boss" hidden><span></span><div class="bar"><div></div></div></div>
+      <div class="quick">
+        <button id="auto" data-cmd="auto"><i data-icon="go"></i><span>自动战斗</span></button>
+        <button data-cmd="profile"><i data-icon="scroll"></i>属性</button>
+      </div>
+      <div id="streak"></div>
+      <div id="hint"></div>
+      <div id="stickArea"><div id="stick"><div id="nub"></div></div></div>
+      <button id="markBar" data-cmd="marks"></button>
+      <div id="actions">
+        <div id="arts"></div>
+        <button aria-label="连斩" data-act="attack" class="attack"><i data-icon="sword"></i></button>
+        <button aria-label="二段跳" data-act="jump" class="jump"><i data-icon="jump"></i></button>
+        <button aria-label="闪避" data-act="dash" class="dash"><i data-icon="dash"></i></button>
+        <button aria-label="狐火绝技" data-act="cast" class="cast"><i data-icon="fire"></i></button>
+      </div>
+    </section>
+    <section id="overlay" hidden><article class="panel"></article></section>
+    <div id="toast" role="status" hidden></div>
+    <div id="veil" class="loading"></div>
+  </main>
+  <script src="icons.js"></script>
+  <script src="actors.js"></script>
+  <script src="ground.js"></script>
+  <script src="audio.js"></script>
+  <script src="scene.js"></script>
+  <script src="game.js"></script>
+  <script src="view.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>

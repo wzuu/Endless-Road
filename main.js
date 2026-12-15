@@ -1,0 +1,1211 @@
+const KEY = 'endless-road-fox-v1';
+const initial = {
+  bank: 0,
+  style: 0,
+  best: 0,
+  runs: 0,
+  kills: 0,
+  bosses: 0,
+  combo: 0,
+  charms: [0, 0, 0, 0],
+  music: true,
+  sfx: true,
+  shake: true,
+  muted: false,
+};
+let meta = initial,
+  checkpoint = null,
+  storage = true;
+try {
+  const saved = JSON.parse(localStorage.getItem(KEY));
+  if (saved?.meta) {
+    meta = { ...initial, ...saved.meta };
+    checkpoint = saved.run;
+  }
+} catch {
+  storage = false;
+}
+
+const home = $('#home'),
+  play = $('#play'),
+  overlay = $('#overlay'),
+  panel = $('.panel');
+const stick = $('#stick'),
+  nub = $('#nub'),
+  stickArea = $('#stickArea');
+$('#arts').innerHTML = Object.entries(arts)
+  .map(
+    ([k, [name, glyph, cd, desc, key]]) =>
+      '<button class="' +
+      k +
+      '" data-act="' +
+      k +
+      '" aria-label="' +
+      name +
+      '" title="' +
+      key +
+      ' · ' +
+      desc +
+      '">' +
+      icon(glyph) +
+      '<b></b></button>',
+  )
+  .join('');
+const actButtons = [...document.querySelectorAll('#actions button,#arts button')];
+const keys = new Set(),
+  pointers = new Map();
+let stickId = null,
+  stickX = 0,
+  stickY = 0,
+  stickInput = 0,
+  touchMode = matchMedia('(pointer:coarse)').matches;
+let page = '',
+  toastTimer,
+  ready = false,
+  lastSaved = 0;
+
+function save() {
+  if (G && (G.p.hp > 0 || G.fallen) && ['run', 'pause', 'level', 'camp'].includes(mode))
+    checkpoint = { state: G, mode: mode === 'pause' || confirming ? 'run' : mode };
+  if (!storage) return;
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ meta, run: checkpoint }));
+  } catch {
+    storage = false;
+    toast('存储不可用，进度仅保留在本页');
+  }
+}
+function toast(text) {
+  const el = $('#toast');
+  el.hidden = false;
+  el.textContent = text;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (el.hidden = true), 1700);
+}
+function tally() {
+  meta.best = max(meta.best, distance());
+  meta.kills += G.kills;
+  meta.bosses += G.bosses;
+  meta.combo = max(meta.combo, G.longest);
+  checkpoint = null;
+}
+function finish() {
+  tally();
+  changeMode('over');
+}
+function audioSettings() {
+  Sound.set(meta.music && !meta.muted, meta.sfx && !meta.muted);
+  $('[data-cmd="mute"]').innerHTML = icon(meta.muted || (!meta.music && !meta.sfx) ? 'off' : 'on');
+}
+function fullscreenIcon() {
+  const el = $('[data-cmd="full"]');
+  el.hidden = !document.fullscreenEnabled && !document.webkitFullscreenEnabled;
+  el.innerHTML = icon(document.fullscreenElement || document.webkitFullscreenElement ? 'small' : 'full');
+}
+async function toggleScreen() {
+  try {
+    if (document.fullscreenElement || document.webkitFullscreenElement)
+      await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else {
+      const root = document.documentElement;
+      await (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+      if (screen.orientation?.lock) screen.orientation.lock('landscape').catch(() => {});
+    }
+  } catch {
+    toast('浏览器暂不支持全屏');
+  }
+}
+function fade() {
+  const veil = $('#veil');
+  veil.style.transition = 'none';
+  veil.style.opacity = '1';
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      veil.style.transition = '';
+      veil.style.opacity = '0';
+    }),
+  );
+}
+function changeMode(next) {
+  // A level picker interrupts motion. Track held keys until keyup, even in a menu.
+  if (!((mode === 'run' && next === 'level') || (mode === 'level' && next === 'run'))) resetInput();
+  else input.jump = input.strike = input.dash = input.cast = 0;
+  mode = next;
+  home.hidden = next !== 'title';
+  play.hidden = next !== 'run';
+  if (next === 'title') {
+    $('.start span').innerHTML = (checkpoint ? '继续旅程' : '开始旅程') + icon('go');
+    G = null;
+    effects = [];
+    freeze = shake = flash = 0;
+  }
+  if (next === 'run') hud();
+  const scene =
+    { title: 'title', camp: 'rest', pause: 'pause', over: 'over' }[next] || (G.arena ? 'boss' : 'road');
+  Sound.scene(scene);
+  show(['title', 'run'].includes(next) ? '' : next);
+  save();
+}
+function embark(fresh = false) {
+  if (checkpoint && !fresh) {
+    G = checkpoint.state;
+    prepareBattle();
+    G.cam = G.arena ? G.stage * L + GATE + 40 - W / 2 : G.p.x - W * 0.28;
+    if (G.fallen) reviveHere();
+    if (checkpoint.mode === 'run') G.p.immune = max(G.p.immune, 0.75);
+    changeMode(checkpoint.mode);
+  } else {
+    effects = [];
+    freeze = shake = flash = 0;
+    newRun();
+    changeMode('run');
+  }
+  fade();
+  Sound.fx('start');
+}
+const btn = (cmd, label, style = 'sub', more = '') =>
+  '<button class="' + style + '" data-cmd="' + cmd + '" ' + more + '>' + label + '</button>';
+const row = (...elements) => '<div class="row">' + elements.join('') + '</div>';
+const lineRow = (a, b) => '<div class="line">' + a + b + '</div>';
+const score = (a, b) => '<div>' + a + '<strong>' + b + '</strong></div>';
+const panelTitle = (title, body, close = true) =>
+  '<h2>' + title + '</h2>' + (close ? btn('back', icon('close'), 'tool', 'aria-label="返回"') : '') + body;
+const card = (cmd, name, glyph, color, desc, rank = '') =>
+  btn(
+    cmd,
+    '<i>' + icon(glyph) + '</i><h3>' + name + rank + '</h3><p>' + desc + '</p>',
+    'option',
+    'style="--color:' + color + '"',
+  );
+const inventory = () =>
+  '<div class="inventory">' +
+  Object.entries(G.skills)
+    .map(([k, n]) => {
+      const [name, glyph, col] = abilities[k];
+      return '<i style="color:' + col + '">' + icon(glyph) + name + ' ×' + n + '</i>';
+    })
+    .join('') +
+  '</div>';
+function runStats() {
+  return (
+    '<div class="stats">' +
+    score('路程', distance() + ' m') +
+    score('击败', G.kills) +
+    score('持有金币', meta.bank) +
+    score('最高连击', G.longest) +
+    '</div>'
+  );
+}
+const cost = (i) => charms[i][4] * (meta.charms[i] + 1);
+function shop() {
+  let body = '<div class="bank">' + icon('coin') + meta.bank + '</div>';
+  charms.forEach(([name, glyph, color, desc], i) => {
+    const n = meta.charms[i];
+    body += lineRow(
+      '<div class="info"><i style="--color:' +
+        color +
+        '">' +
+        icon(glyph) +
+        '</i><div>' +
+        name +
+        '　<b>' +
+        n +
+        '/5</b><small>' +
+        desc +
+        '</small></div></div>',
+      btn(
+        'buy' + i,
+        n >= 5 ? '已满级' : icon('coin') + cost(i),
+        'sub' + (meta.bank >= cost(i) ? ' active' : ''),
+        n >= 5 ? 'disabled' : '',
+      ),
+    );
+  });
+  return panelTitle(
+    '御守神社',
+    body +
+      (mode === 'pause'
+        ? lineRow(
+            '回复 30 体力',
+            btn('tonic', icon('coin') + '10', 'sub', G.p.hp >= G.p.max ? 'disabled' : ''),
+          )
+        : '<p style="margin-top:7rem">御守永久强化，当前旅程立即生效。</p>'),
+  );
+}
+let choiceTime = 0,
+  suggested = '',
+  directProfile = false;
+function manual() {
+  if (G?.auto) {
+    G.auto = false;
+    hint('已切回手动', 1.2);
+    save();
+  }
+}
+function togglePilot() {
+  if (!G || !['run', 'camp', 'level', 'pause'].includes(mode)) return;
+  resetInput();
+  G.auto = !G.auto;
+  G.guide = 3;
+  hint(G.auto ? '自动战斗 · 触碰摇杆或招式即可接管' : '已切回手动');
+  save();
+  if (page) show(page);
+}
+function profile() {
+  const p = player();
+  const info = [
+    ['体力', p.hp + ' / ' + p.max],
+    ['灵力', floor(p.energy) + ' / 100'],
+    ['经验', G.xp + ' / ' + xpNeed()],
+    ['首斩伤害', round(strikeDamage())],
+    ['暴击率', round(100 * critChance()) + '%'],
+    ['攻速', round(attackSpeed() * 100) + '%'],
+    ['总减伤', round(reduction() * 100) + '%'],
+    ['闪避冷却', dashCD().toFixed(2) + ' 秒'],
+    ['移动速度', (moveSpeed() / 10).toFixed(1) + ' m/s'],
+  ];
+  const status = [
+    G.oil ? '磨刀石 +18%' : '',
+    G.ward ? '护盾生效' : '',
+    G.revive ? '御符复生' : '御符 ' + G.seals + '/3',
+    G.boost > 0 ? '赤焰 ×1.6 · ' + ceil(G.boost) + '秒' : '',
+  ]
+    .filter(Boolean)
+    .join('　');
+  return panelTitle(
+    '角色属性',
+    '<p>等级 ' +
+      G.level +
+      '　·　' +
+      status +
+      '</p><div class="numbers">' +
+      info.map(([k, v]) => '<span>' + k + '<b>' + v + '</b></span>').join('') +
+      '</div>' +
+      '<div class="plans">' +
+      styles
+        .map(([name, glyph], i) =>
+          btn('plan' + i, icon(glyph) + name, 'sub' + (meta.style === i ? ' active' : '')),
+        )
+        .join('') +
+      '</div>' +
+      '<p>自动策略 · ' +
+      styles[meta.style][2] +
+      '</p>' +
+      row(
+        btn('auto', G.auto ? '关闭自动' : '开启自动'),
+        btn('skills', '技能联动'),
+        btn('resume', '继续旅程', 'primary'),
+      ),
+  );
+}
+function skillList() {
+  return panelTitle(
+    '技能联动',
+    '<p>两项技能各习得一级即可激活</p>' +
+      bonds
+        .map(
+          ([name, a, b, desc], i) =>
+            '<div class="bond ' +
+            (bonded(i) ? 'lit' : '') +
+            '"><b>' +
+            name +
+            '</b><span>' +
+            [a, b].map((k) => abilities[k][0] + (skill(k) ? ' ✓' : '')).join(' + ') +
+            '</span><small>' +
+            desc +
+            '</small></div>',
+        )
+        .join('') +
+      inventory() +
+      row(btn('profile', '角色属性'), btn('resume', '继续旅程', 'primary')),
+  );
+}
+function choiceTools() {
+  choiceTime = 4;
+  suggested = G.auto ? autoChoice() : '';
+  const reroll =
+    mode === 'level' &&
+    (G.rerolls ?? 1) > 0 &&
+    Object.keys(abilities).some((k) => !G.cards.includes(k) && skill(k) < abilities[k][3]);
+  return row(
+    reroll ? btn('reroll', '换一批 · 每境一次', 'link') : '',
+    G.auto
+      ? btn('auto', '停止自动', 'link') + '<b id="timer">4 秒后选择</b>'
+      : btn('auto', '开启自动', 'link'),
+  );
+}
+let confirming = 0;
+function acknowledge(k, cmd) {
+  learn(k);
+  Sound.fx('learn');
+  confirming = 1.35;
+  panel.classList.add('confirmed');
+  panel.querySelectorAll('button').forEach((button) => {
+    button.disabled = true;
+    button.classList.remove('preferred');
+    button.classList.toggle('chosen', button.dataset.cmd === cmd);
+  });
+  panel.querySelector('h2').textContent = '已习得 · ' + abilities[k][0];
+  panel.querySelector('p').textContent = '技能等级 ' + skill(k) + '　/　' + abilities[k][3];
+  panel.querySelector('.row').innerHTML = '<div class="learnTime"></div>';
+  save();
+}
+function tickChoice(dt) {
+  if (confirming) {
+    if (!document.hidden && document.hasFocus()) {
+      confirming = max(0, confirming - dt);
+      if (!confirming) changeMode('run');
+    }
+    return;
+  }
+  if (!G?.auto || !['level', 'camp'].includes(mode) || document.hidden || !document.hasFocus()) return;
+  choiceTime -= dt;
+  if (choiceTime <= 0) command(suggested);
+  else setText($('#timer'), ceil(choiceTime) + ' 秒后选择');
+}
+
+let bookPage = 0;
+function sealIcon(k, seconds) {
+  const [name, glyph, time] = sealsBook[k];
+  return `<i class="sigil ${afflictions[k] ? 'curse' : G.paid.includes(k) ? 'paid' : ''}" title="${name}" style="--pct:${(100 * seconds) / time}%">${icon(glyph)}<b>${ceil(seconds)}</b></i>`;
+}
+function relics() {
+  return [
+    G.oil && ['sword', '磨刀石 +18%'],
+    G.ward && ['shield', '护盾一次'],
+    G.revive && ['heart', '御符复生'],
+    G.boost > 0 && ['fire', '赤焰 +60% · ' + ceil(G.boost) + '秒'],
+  ].filter(Boolean);
+}
+function markHud() {
+  const el = $('#markBar'),
+    ids = Object.keys(G.marks);
+  const items = relics();
+  const stamp = items.join('/') + '|' + ids.map((k) => k + ceil(G.marks[k])).join('/');
+  if (el.dataset.stamp === stamp) return;
+  el.dataset.stamp = stamp;
+  el.innerHTML = ids.length ? ids.map((k) => sealIcon(k, G.marks[k])).join('') : icon('book') + ' 状态';
+  if (items.length)
+    el.innerHTML +=
+      '<span class="relics">' +
+      items.map(([glyph, name]) => '<i class="sigil" title="' + name + '">' + icon(glyph) + '</i>').join('') +
+      '</span>';
+  el.setAttribute('aria-label', '查看状态 ' + ids.map((k) => sealsBook[k][0]).join(' '));
+}
+function markPanel() {
+  const pool = bookPage > 4 ? afflictions : blessings;
+  const start = ((bookPage - 1) % 4) * 8;
+  const ids = bookPage ? Object.keys(pool).slice(start, start + 8) : Object.keys(G.marks);
+  const title = bookPage ? (bookPage > 4 ? '减益' : '增益') + '图鉴 · ' + bookPage + ' / 7' : '当前状态';
+  const entries = ids
+    .map((k) => {
+      const [name, , time, desc] = sealsBook[k];
+      return `<div>${sealIcon(k, bookPage ? time : G.marks[k])}<div><strong>${name}</strong> · ${afflictions[k] ? '减益' : G.paid.includes(k) ? '已购' : '增益'}<small>${desc}</small></div></div>`;
+    })
+    .join('');
+  const guide = bookPage
+    ? '数字为持续秒数 · 增益最多五种，减益最多两种'
+    : '回春净化全部减益，瞬闪净化一种 · 点击图鉴查看全部 50 种';
+  const extra =
+    !bookPage && relics().length
+      ? '<p class="relicText">' +
+        relics()
+          .map((v) => v[1])
+          .join('　') +
+        '</p>'
+      : '';
+  return panelTitle(
+    title,
+    extra +
+      '<div class="sealGrid">' +
+      (entries || '<p>暂无限时状态</p>') +
+      '</div><p>' +
+      guide +
+      '</p>' +
+      (bookPage
+        ? row(btn('prevBook', '上一页'), btn('marks', '当前状态', 'primary'), btn('nextBook', '下一页'))
+        : row(btn('nextBook', '状态图鉴'), btn('resume', '继续旅程', 'primary'))),
+  );
+}
+
+let stall = 0;
+function marketPanel() {
+  const tabs = stalls
+    .map(([title], i) => btn('stall' + i, title, 'sub' + (i === stall ? ' active' : '')))
+    .join('');
+  const cells = Object.keys(stalls[stall][1])
+    .map((k) => {
+      const [name, , time, desc] = blessings[k],
+        cost = prices[k],
+        left = G.marks[k];
+      const label = left ? (G.paid.includes(k) ? '已购' : '生效中') : icon('coin') + cost;
+      return `<div>${sealIcon(k, left || time)}<div><strong>${name}</strong> · ${ceil(left || time)} 秒<small>${desc}</small></div>${btn('order-' + k, label, 'sub' + (!left && meta.bank >= cost ? ' active' : ''), left || meta.bank < cost || G.paid.length >= 2 ? 'disabled' : '')}</div>`;
+    })
+    .join('');
+  const note = G.paid.length
+    ? G.paid.map((k) => blessings[k][0] + ' ' + ceil(G.marks[k]) + '秒').join('　')
+    : '购买即生效，随机奖励不会替换已购增益';
+  return panelTitle(
+    '增益商店　' + icon('coin') + ' ' + meta.bank,
+    '<div class="tabs">' +
+      tabs +
+      '</div><div class="sealGrid">' +
+      cells +
+      '</div><p>已购 ' +
+      G.paid.length +
+      ' / 2　' +
+      note +
+      '</p>' +
+      row(btn('shrine', '永久御守'), btn('resume', '继续旅程', 'primary')),
+  );
+}
+function formPanel() {
+  const cells = Object.entries(forms)
+    .map(([k, [name, glyph, trigger, desc, cd, color]]) => {
+      const left = ceil(G.formCD[k] || 0);
+      return `<div><i style="color:${color}">${icon(glyph)}</i><div><strong>${name}</strong>　${left ? '冷却 ' + left + ' 秒' : '已触发 ' + (G.formCounts[k] || 0) + ' 次'}<small>${trigger} · ${desc}</small></div></div>`;
+    })
+    .join('');
+  return panelTitle(
+    '被动剑谱',
+    '<div class="sealGrid">' +
+      cells +
+      '</div><p>范围内有敌人时自动触发　·　普攻命中 ' +
+      (G.hits % 20) +
+      ' / 20</p>' +
+      row(btn('manuals', '主动技能'), btn('resume', '继续旅程', 'primary')),
+  );
+}
+
+function show(to) {
+  home.inert = Boolean(to);
+  if (!to) {
+    page = '';
+    overlay.hidden = true;
+    panel.innerHTML = '';
+    return;
+  }
+  page = to;
+  let html = '';
+  switch (page) {
+    case 'marks':
+      html = markPanel();
+      break;
+    case 'market':
+      html = marketPanel();
+      break;
+    case 'forms':
+      html = formPanel();
+      break;
+    case 'manuals':
+      html = panelTitle(
+        '主动技能',
+        Object.values(arts)
+          .map(([name, glyph, cd, desc, key]) =>
+            lineRow(
+              '<div class="info"><i>' +
+                icon(glyph) +
+                '</i><div>' +
+                name +
+                ' · ' +
+                key +
+                '<small>' +
+                desc +
+                '</small></div></div>',
+              '<b>' + cd + ' 秒</b>',
+            ),
+          )
+          .join('') +
+          '<p>点击下方技能键释放，数字表示剩余冷却时间。</p>' +
+          row(btn('forms', '被动剑谱'), btn('back', '返回')),
+      );
+      break;
+    case 'profile':
+      html = profile();
+      break;
+    case 'skills':
+      html = skillList();
+      break;
+    case 'pause':
+      html = panelTitle(
+        '旅途小憩',
+        '<p>第 ' +
+          (G.stage + 1) +
+          ' 境 · ' +
+          regions[region()] +
+          '　 /　等级 ' +
+          G.level +
+          '</p>' +
+          runStats() +
+          inventory() +
+          row(btn('profile', '角色属性'), btn('home', '保存并返回'), btn('resume', '继续旅程', 'primary')) +
+          row(
+            btn('shrine', '御守神社', 'link'),
+            btn('forms', '被动剑谱', 'link'),
+            btn('help', '操作指南', 'link'),
+            btn('settings', '游戏设置', 'link'),
+            btn('quit', '结束本局', 'link'),
+          ),
+        false,
+      );
+      break;
+    case 'quit':
+      html = panelTitle(
+        '结束旅程',
+        '<p>确认后将清除本局进度，保留金币和御守。</p>' +
+          row(btn('back', '取消'), btn('abandon', '确认结束', 'primary')),
+        false,
+      );
+      break;
+    case 'over':
+      html = panelTitle(
+        '旅程结束',
+        '<p>第 ' +
+          (G.stage + 1) +
+          ' 境 · ' +
+          regions[region()] +
+          '　 /　最远 ' +
+          meta.best +
+          ' m</p>' +
+          runStats() +
+          '<p>剩余金币已保留</p>' +
+          row(btn('home', '返回标题'), btn('again', '再来一次', 'primary')) +
+          row(btn('shrine', '御守神社', 'link')),
+        false,
+      );
+      break;
+    case 'record': {
+      const current = checkpoint?.state;
+      const best = max(meta.best, current ? floor((current.far - 100) / 10) : 0);
+      html = panelTitle(
+        '旅途记录',
+        '<div class="stats">' +
+          score('最远路程', best + ' m') +
+          score('出发次数', meta.runs) +
+          score('持有金币', meta.bank) +
+          '</div>' +
+          [
+            ['累计击败', meta.kills + (current?.kills || 0)],
+            ['讨伐鬼将', meta.bosses + (current?.bosses || 0)],
+            ['最高连击', max(meta.combo, current?.longest || 0)],
+          ]
+            .map(([a, b]) => lineRow(a, '<b>' + b + '</b>'))
+            .join('') +
+          (current ? row(btn('quit', '结束本局'), btn('start', '继续旅程', 'primary')) : ''),
+      );
+      break;
+    }
+    case 'shrine':
+      html = shop();
+      break;
+    case 'settings':
+      html = panelTitle(
+        '游戏设置',
+        [
+          ['music', '背景音乐'],
+          ['sfx', '动作音效'],
+          ['shake', '画面震动'],
+        ]
+          .map(([key, name]) => {
+            const on = meta[key] && (key === 'shake' || !meta.muted);
+            return lineRow(name, btn(key, on ? '开' : '关', 'sub' + (on ? ' active' : '')));
+          })
+          .join('') +
+          (!$('.fullscreen').hidden ? lineRow('全屏显示', btn('full', '切换')) : '') +
+          '<p style="margin-top:9rem">' +
+          (storage ? '旅程进度自动保存在当前浏览器' : '存储不可用，进度仅保留在本页') +
+          '</p>',
+      );
+      break;
+    case 'help':
+      html = panelTitle(
+        '操作指南',
+        [
+          ['pad', '移动', '拖动左侧摇杆　/　A、D 或方向键'],
+          ['sword', '连斩', '按住刀键连续攻击　/　J'],
+          ['jump', '二段跳', '跳起后再按一次　/　空格或 K'],
+          ['dash', '闪避', '穿过攻击可回复灵力　/　Shift 或 L'],
+          ['fire', '狐火', '蓝条蓄满后释放绝技　/　I'],
+          ['pause', '暂停', '保存、购买御守或设置　/　Esc'],
+        ]
+          .map(([glyph, title, desc]) =>
+            lineRow('<i>' + icon(glyph) + title + '</i>', '<span>' + desc + '</span>'),
+          )
+          .join('') + '<p>F 自动战斗，Q 查看属性。手动操作即可接管。集齐三枚御符可瞬间复生一次。</p>',
+      );
+      break;
+    case 'level':
+      html = panelTitle(
+        '习得新技',
+        '<p>等级 ' +
+          G.level +
+          '　·　选择一项本局强化</p><div class="choices">' +
+          G.cards
+            .map((k, i) => {
+              const [name, glyph, col, , desc] = abilities[k];
+              return card('pick' + i, name, glyph, col, desc, ' <small>Lv.' + (skill(k) + 1) + '</small>');
+            })
+            .join('') +
+          '</div>',
+        false,
+      );
+      break;
+    case 'camp':
+      html = panelTitle(
+        '鬼将已破',
+        '<p>斩获 40 金币　·　择一祝福，前往' +
+          regions[(G.stage + 1) % 3] +
+          '</p><div class="choices">' +
+          card('rest', '灵泉', 'heart', '#ff9884', '回满全部体力') +
+          card('edge', '淬剑', 'sword', '#ffd66a', '本局伤害提升 16%') +
+          card('gift', '神佑', 'shield', '#85ffff', '充满灵力并获得一层护盾') +
+          '</div>',
+        false,
+      );
+      break;
+  }
+  panel.className = 'panel ' + (page === 'shrine' ? 'shop' : page === 'help' ? 'guide' : page);
+  if (page === 'level' || page === 'camp') html += choiceTools();
+  panel.innerHTML = html;
+  if (G?.auto && (page === 'level' || page === 'camp'))
+    panel.querySelector('[data-cmd="' + suggested + '"]').classList.add('preferred');
+  overlay.hidden = false;
+}
+function back() {
+  if (page === 'market' || page === 'marks') {
+    changeMode('run');
+    return;
+  }
+  if (page === 'manuals' || page === 'forms') {
+    show('pause');
+    return;
+  }
+  if (page === 'skills') {
+    show('profile');
+    return;
+  }
+  if (page === 'profile' && directProfile) {
+    changeMode('run');
+    return;
+  }
+  if (mode === 'pause' || mode === 'over') {
+    show(mode);
+    return;
+  }
+  show(page === 'quit' ? 'record' : '');
+}
+function pause() {
+  if (mode !== 'run' || G.fallen || G.end) return;
+  changeMode('pause');
+}
+function command(cmd) {
+  if (confirming) return;
+  if (['marks', 'prevBook', 'nextBook'].includes(cmd)) {
+    pause();
+    if (mode === 'pause') {
+      bookPage = cmd === 'marks' ? 0 : cmd === 'nextBook' ? (bookPage % 7) + 1 : ((bookPage + 5) % 7) + 1;
+      show('marks');
+    }
+    return;
+  }
+  if (cmd === 'market') {
+    pause();
+    if (mode === 'pause') show('market');
+    return;
+  }
+  if ((cmd === 'manuals' || cmd === 'forms') && mode === 'pause') {
+    show(cmd);
+    return;
+  }
+  if (page === 'market' && cmd.startsWith('stall')) {
+    stall = Number(cmd.slice(-1));
+    show('market');
+    return;
+  }
+  if (page === 'market' && cmd.startsWith('order-')) {
+    const k = cmd.slice(6);
+    if (buyMark(k)) {
+      Sound.fx('buy');
+      save();
+      show('market');
+    }
+    return;
+  }
+  Sound.start();
+  if (!['start', 'again', 'mute'].includes(cmd)) Sound.fx('tap');
+  switch (cmd) {
+    case 'auto':
+      togglePilot();
+      break;
+    case 'profile':
+      if (page !== 'skills') directProfile = mode === 'run';
+      if (mode === 'run') pause();
+      if (mode === 'pause') show('profile');
+      break;
+    case 'skills':
+      show('skills');
+      break;
+    case 'plan0':
+    case 'plan1':
+    case 'plan2':
+      meta.style = Number(cmd.slice(-1));
+      save();
+      show('profile');
+      break;
+    case 'reroll': {
+      if (mode !== 'level' || G.rerolls === 0) break;
+      const previous = G.cards;
+      const fresh = offer(previous);
+      G.cards = [...fresh, ...previous].slice(0, previous.length);
+      G.rerolls = 0;
+      save();
+      show('level');
+      break;
+    }
+    case 'mute':
+      if (!meta.music && !meta.sfx) {
+        meta.music = meta.sfx = true;
+        meta.muted = false;
+      } else meta.muted = !meta.muted;
+      audioSettings();
+      Sound.fx('tap');
+      save();
+      break;
+    case 'full':
+      toggleScreen();
+      break;
+    case 'music':
+    case 'sfx':
+    case 'shake':
+      if (meta.muted && cmd !== 'shake') {
+        meta.muted = false;
+        meta.music = meta.sfx = false;
+      }
+      meta[cmd] = !meta[cmd];
+      audioSettings();
+      save();
+      show('settings');
+      break;
+    case 'start':
+      embark();
+      break;
+    case 'again':
+      embark(true);
+      break;
+    case 'pause':
+      pause();
+      break;
+    case 'resume':
+      changeMode('run');
+      break;
+    case 'home':
+      save();
+      changeMode('title');
+      fade();
+      break;
+    case 'abandon':
+      if (!G) G = checkpoint.state;
+      finish();
+      break;
+    case 'back':
+      back();
+      break;
+    case 'shrine':
+    case 'record':
+    case 'settings':
+    case 'help':
+    case 'quit':
+      show(cmd);
+      break;
+    case 'tonic':
+      if (mode !== 'pause' || page !== 'shrine' || G.p.hp >= G.p.max) break;
+      if (meta.bank < 10) {
+        toast('金币不足');
+        break;
+      }
+      meta.bank -= 10;
+      heal(30);
+      save();
+      Sound.fx('buy');
+      show('shrine');
+      break;
+    case 'rest':
+    case 'gift':
+    case 'edge':
+      if (cmd === 'rest') heal(G.p.max);
+      if (cmd === 'gift') {
+        G.p.energy = 100;
+        G.ward = 1;
+      }
+      if (cmd === 'edge') G.boons++;
+      nextStage();
+      fade();
+      Sound.fx('learn');
+      changeMode('run');
+      break;
+    default:
+      if (cmd.startsWith('buy')) {
+        const i = +cmd.slice(-1);
+        if (!charms[i] || meta.charms[i] >= 5) break;
+        if (meta.bank < cost(i)) {
+          toast('金币不足，继续旅程收集金币');
+          Sound.fx('error');
+          break;
+        }
+        meta.bank -= cost(i);
+        meta.charms[i]++;
+        const run = checkpoint?.state;
+        if (run) {
+          run.charms[i]++;
+          if (i === 0) {
+            run.p.max += 10;
+            run.p.hp += 10;
+          }
+          if (i === 2) run.p.energy = min(100, run.p.energy + 15);
+        }
+        save();
+        Sound.fx('buy');
+        show('shrine');
+      } else if (cmd.startsWith('pick') && mode === 'level') {
+        const k = G.cards[+cmd.slice(-1)];
+        if (k) {
+          acknowledge(k, cmd);
+        }
+      }
+  }
+}
+stage.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-cmd]');
+  if (ready && b && !b.disabled && !b.closest('[hidden]') && (overlay.hidden || overlay.contains(b)))
+    command(b.dataset.cmd);
+});
+function setText(el, text) {
+  if (el.textContent !== String(text)) el.textContent = text;
+}
+const ui = { actions: $('#actions'), stick: $('#stick') };
+for (const name of [
+  '.hp>div',
+  '.hp strong',
+  '.energy>div',
+  '.xp>div',
+  '#level',
+  '#meters',
+  '#region',
+  '#money strong',
+  '#boss',
+  '#boss span',
+  '#boss .bar>div',
+  '#hint',
+  '#streak',
+  '.cast',
+  '.dash',
+])
+  ui[name] = $(name);
+const autoButton = $('#auto');
+function hud() {
+  markHud();
+  setText(autoButton.querySelector('span'), G.auto ? '自动中' : '自动战斗');
+  autoButton.classList.toggle('enabled', !!G.auto);
+  autoButton.setAttribute('aria-pressed', String(!!G.auto));
+  const p = player(),
+    e = boss();
+  const bar = (selector, value) =>
+    (ui[selector].style.transform = 'scaleX(' + clamp(value, 0, 1).toFixed(3) + ')');
+  setText(ui['.hp strong'], p.hp + ' / ' + p.max);
+  bar('.hp>div', p.hp / p.max);
+  bar('.energy>div', p.energy / 100);
+  bar('.xp>div', G.xp / xpNeed());
+  setText(ui['#level'], 'Lv. ' + G.level);
+  setText(ui['#meters'], distance());
+  setText(ui['#region'], regions[region()]);
+  setText(ui['#money strong'], meta.bank);
+  seals.forEach((v, i) => v.classList.toggle('lit', i < G.seals && (G.seals !== 3 || G.revive)));
+  ui['#boss'].hidden = !e;
+  // Keep the fight readable if someone is forced against an arena wall.
+  const left = min(p.x, e?.x ?? p.x) - G.cam,
+    right = max(p.x, e?.x ?? p.x) - G.cam;
+  ui.actions.classList.toggle('obscured', right > W - 145);
+  ui.stick.classList.toggle('obscured', left < 81);
+  if (e) {
+    setText(
+      ui['#boss span'],
+      lords[region()] + ' · ' + ['', '壹', '贰', '叁'][e.phase] + '　' + Math.ceil(e.hp) + ' / ' + e.max,
+    );
+    bar('#boss .bar>div', e.hp / e.max);
+  }
+  setText(ui['#streak'], G.streak > 2 ? G.streak + ' 连击' : '');
+  setText(ui['#hint'], G.hint);
+  ui['#hint'].style.opacity = G.hintTime > 0 ? '1' : '0';
+  for (const key in arts) {
+    const button = $('#arts .' + key),
+      left = G.cool[key] || 0;
+    setText(button.querySelector('b'), left ? ceil(left) : '');
+    button.classList.toggle('cooling', left > 0);
+    button.style.setProperty('--fill', round(100 - (left / arts[key][2]) * 100) + '%');
+  }
+  ui['.cast'].classList.toggle('ready', p.energy >= 100);
+  ui['.cast'].style.setProperty('--fill', round(p.energy) + '%');
+  ui['.dash'].style.setProperty('--fill', round(100 * (1 - p.cd / dashCD())) + '%');
+}
+
+document.getElementById('seals').innerHTML = '<b></b><b></b><b></b>';
+const seals = [...document.querySelectorAll('#seals b')];
+const bindings = {
+  KeyU: 'storm',
+  KeyO: 'guard',
+  KeyH: 'mend',
+  Space: 'jump',
+  KeyK: 'jump',
+  KeyW: 'jump',
+  ArrowUp: 'jump',
+  ShiftLeft: 'dash',
+  ShiftRight: 'dash',
+  KeyL: 'dash',
+  KeyI: 'cast',
+  KeyJ: 'attack',
+};
+function updateInput() {
+  const axis =
+    Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'));
+  input.x = axis || stickInput;
+  const down = new Set([...pointers.values(), ...[...keys].map((k) => bindings[k])]);
+  input.attack = down.has('attack');
+  for (const el of actButtons) el.classList.toggle('pressed', down.has(el.dataset.act));
+  nub.style.transform = 'translate(' + round(input.x * 14) + 'rem,' + round(stickY * 14) + 'rem)';
+}
+function press(k) {
+  manual();
+  if (arts[k]) {
+    if (G.cool[k] > 0) hint(arts[k][0] + '冷却中', 0.8);
+    else if (k === 'mend' && G.p.hp === G.p.max && !afflicted()) hint('体力已满', 0.8);
+    else if (k === 'storm' && !G.enemies.some((e) => e.hp > 0 && abs(e.x - G.p.x) < W * 0.65))
+      hint('范围内没有敌人', 0.8);
+    else G.artQueue[k] = true;
+    return;
+  }
+  if (k === 'attack') input.strike = 0.16;
+  else if (k === 'cast' && G.p.energy < 100) {
+    hint('连斩积蓄灵力，蓝条满后释放', 1.45);
+    Sound.fx('error');
+  } else if (k) input[k] = 0.16;
+}
+function resetInput() {
+  keys.clear();
+  pointers.clear();
+  stickId = null;
+  stickInput = stickY = 0;
+  stick.style.left = stick.style.bottom = '';
+  input.strike = input.jump = input.dash = input.cast = 0;
+  updateInput();
+}
+function point(e) {
+  const u = parseFloat(document.documentElement.style.fontSize);
+  return portrait ? [e.clientY / u, (innerWidth - e.clientX) / u] : [e.clientX / u, e.clientY / u];
+}
+function moveStick(e) {
+  const [x, y] = point(e),
+    dx = x - stickX,
+    dy = y - stickOriginY,
+    d = max(14, hypot(dx, dy));
+  stickInput = abs(dx) < 2 ? 0 : clamp((dx / d) * 1.35, -1, 1);
+  stickY = clamp(dy / d, -1, 1);
+  updateInput();
+}
+let stickOriginY = 0;
+stickArea.addEventListener('pointerdown', (e) => {
+  if (mode !== 'run' || stickId !== null) return;
+  e.preventDefault();
+  manual();
+  stickArea.setPointerCapture(e.pointerId);
+  stickId = e.pointerId;
+  const [x, y] = point(e),
+    r = stick.getBoundingClientRect();
+  const u = parseFloat(document.documentElement.style.fontSize);
+  stickX = portrait ? (r.top + r.height / 2) / u : (r.left + r.width / 2) / u;
+  stickOriginY = portrait ? (innerWidth - r.left - r.width / 2) / u : (r.top + r.height / 2) / u;
+  if (hypot(x - stickX, y - stickOriginY) > 36) {
+    stickX = clamp(x, 30, W * 0.46);
+    stickOriginY = clamp(y, H * 0.34, H - 30);
+    stick.style.left = stickX - 28.5 + 'rem';
+    stick.style.bottom = H - stickOriginY - 28.5 + 'rem';
+  }
+  moveStick(e);
+});
+stickArea.addEventListener('pointermove', (e) => {
+  if (e.pointerId === stickId) moveStick(e);
+});
+for (const el of actButtons)
+  el.addEventListener('pointerdown', (e) => {
+    if (mode !== 'run') return;
+    e.preventDefault();
+    el.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, el.dataset.act);
+    press(el.dataset.act);
+    updateInput();
+  });
+function release(e) {
+  if (stickId === e.pointerId) {
+    stickId = null;
+    stickInput = stickY = 0;
+    stick.style.left = stick.style.bottom = '';
+  }
+  pointers.delete(e.pointerId);
+  updateInput();
+}
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
+  window.addEventListener(type, release);
+window.addEventListener(
+  'pointerdown',
+  (e) => {
+    touchMode = e.pointerType !== 'mouse';
+    if (ready) Sound.start();
+  },
+  { capture: true },
+);
+window.addEventListener('keydown', (e) => {
+  if (!ready || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+  touchMode = false;
+  const key = e.code;
+  Sound.start();
+  if (confirming) return;
+  if (key === 'KeyV' && mode === 'run') {
+    command('marks');
+    return;
+  }
+  if (key === 'KeyB' && mode === 'run') {
+    command('market');
+    return;
+  }
+  if (key === 'KeyF' && ['run', 'camp', 'level'].includes(mode)) {
+    command('auto');
+    return;
+  }
+  if (key === 'KeyQ' && mode === 'run') {
+    command('profile');
+    return;
+  }
+  if (key === 'Escape' || key === 'KeyP') {
+    e.preventDefault();
+    if (mode === 'run') pause();
+    else if (page === 'pause') command('resume');
+    else if (
+      [
+        'shrine',
+        'settings',
+        'record',
+        'help',
+        'quit',
+        'profile',
+        'skills',
+        'market',
+        'marks',
+        'manuals',
+        'forms',
+      ].includes(page)
+    )
+      back();
+    return;
+  }
+  if (key === 'Enter' && document.activeElement?.tagName !== 'BUTTON') {
+    e.preventDefault();
+    if (mode === 'title' && !page) command('start');
+    else if (mode === 'pause' && page === 'pause') command('resume');
+    else if (mode === 'over' && page === 'over') command('again');
+  }
+  if (!confirming && mode === 'level' && /^Digit[123]$/.test(key)) {
+    const index = Number(key.slice(-1)) - 1;
+    if (G.cards[index]) command('pick' + index);
+    return;
+  }
+  if (mode !== 'run') return;
+  if (bindings[key] || ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'].includes(key)) {
+    e.preventDefault();
+    keys.add(key);
+    press(bindings[key]);
+    updateInput();
+  }
+});
+window.addEventListener('keyup', (e) => {
+  keys.delete(e.code);
+  updateInput();
+});
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+window.addEventListener('blur', () => {
+  resetInput();
+  pause();
+});
+window.addEventListener('pagehide', save);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    pause();
+    save();
+    Sound.scene('pause');
+  } else if (mode === 'title') Sound.scene('title');
+  else if (mode === 'camp') Sound.scene('rest');
+  else if (mode === 'level' || mode === 'run') Sound.scene(G.arena ? 'boss' : 'road');
+});
+window.addEventListener('resize', () => {
+  resize();
+  resetInput();
+});
+document.addEventListener('fullscreenchange', fullscreenIcon);
+document.addEventListener('webkitfullscreenchange', fullscreenIcon);
+
+const tick = 1 / 120;
+let previous = 0,
+  elapsed = 0;
+function frame(now) {
+  const dt = min(0.08, (now - previous) / 1000);
+  previous = now;
+  T += dt;
+  tickChoice(dt);
+  // Menus freeze both world and simulation. Redraw if the viewport changed.
+  if (mode !== 'run' && mode !== 'title' && frame.lastMode === mode && skyKey) {
+    requestAnimationFrame(frame);
+    return;
+  }
+  frame.lastMode = mode;
+  c.clearRect(0, 0, W, H);
+  if (mode === 'title') titleScene();
+  else {
+    if (mode === 'run') {
+      elapsed += dt;
+      while (elapsed >= tick && mode === 'run') {
+        step(tick);
+        elapsed -= tick;
+      }
+      if (mode === 'run') {
+        hud();
+        if (now - lastSaved > 1000) {
+          save();
+          lastSaved = now;
+        }
+      }
+    } else elapsed = 0;
+    renderRun();
+  }
+  requestAnimationFrame(frame);
+}
+async function boot() {
+  resize();
+  audioSettings();
+  fullscreenIcon();
+  Actors.portrait($('#fox').getContext('2d'), 0, 0);
+  const later = Promise.allSettled(['night', 'fire'].map(loadArt));
+  await Promise.all([loadArt('sunset'), loadArt('maple'), loadArt('pines'), $('h1 img').decode()]);
+  document.getElementById('veil').className = '';
+  ready = true;
+  changeMode('title');
+  requestAnimationFrame(frame);
+  fade();
+  if ((await later).some((r) => r.status === 'rejected')) toast('部分场景加载失败，请检查资源后刷新');
+}
+boot().catch(() => toast('场景加载失败，请检查游戏资源并刷新'));
+// While one finger is held on the stick, secondary touches may not emit click.
+stage.addEventListener('pointerdown', (e) => {
+  if (e.isPrimary || e.pointerType !== 'touch' || !ready) return;
+  const target = e.target.closest('button[data-cmd]');
+  if (!target || target.disabled || (!overlay.hidden && !overlay.contains(target))) return;
+  e.preventDefault();
+  command(target.dataset.cmd);
+});

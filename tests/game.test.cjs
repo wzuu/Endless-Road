@@ -1,0 +1,227 @@
+// Run the same 120 Hz simulation as the browser, without timing a display.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const source = fs.readFileSync(path.resolve(__dirname, '../game.js'), 'utf8');
+function game() {
+  const env = vm.createContext({ Sound: { fx() {}, scene() {} } });
+  vm.runInContext(
+    `
+    const {round,floor,ceil,max,min,abs,sin,cos,PI,hypot,sign}=Math;
+    let seed=45;
+    const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+    const clamp=(n,lo,hi)=>max(lo,min(hi,n)),W=480,touchMode=false;
+    const meta={bank:0,runs:0,charms:[0,0,0,0]};
+    function changeMode(next){mode=next}
+    function save(){} function finish(){mode='over'}
+    function advance(n){for(let i=0;i<n&&mode==='run';i++)step(1/120)}
+  ` +
+      source +
+      `
+    newRun();mode='run';
+  `,
+    env,
+  );
+  return (js) => vm.runInContext(js, env, { timeout: 5000 });
+}
+test('Steering and holding attack reaches a real skill choice, and coins persist', () => {
+  const run = game();
+  assert.equal(run('input.x=1;input.attack=true;advance(1200);mode'), 'level');
+  assert.ok(run('G.kills>=2 && G.coins>=5 && meta.bank===G.coins'));
+  assert.equal(run('new Set(G.cards).size'), 3);
+  assert.equal(run('const key=G.cards[0];learn(key);skill(key)'), 1);
+  assert.ok(run('newRun();meta.bank>0 && !skill(key) && G.coins===0'));
+});
+test('Double jump clears the road spikes and catches a high seal', () => {
+  const run = game();
+  run('G.enemies=[];G.p.x=G.traps[0]-95;input.x=1;input.jump=.16;advance(42);input.jump=.16;advance(26)');
+  assert.equal(run('G.p.jumps'), 2);
+  assert.ok(run('input.jump=.15;const v=G.p.vy;advance(1);G.p.vy>v'));
+  assert.equal(run('advance(38);G.seals'), 1);
+  assert.equal(run('G.p.hp'), 100);
+});
+test('Three seals grant instant revival with full energy', () => {
+  const run = game();
+  assert.equal(
+    run("G.items.filter(q=>q.type==='seal').forEach(collect);hurt(200,1);advance(15);G.p.hp"),
+    100,
+  );
+  assert.equal(run('G.revive'), false);
+  assert.equal(run('G.p.energy'), 100);
+  assert.equal(run('G.p.immune=0;hurt(200,1);advance(200);G.p.hp'), 100);
+});
+test('Dash deflects one pending attack and shortens recovery', () => {
+  const run = game();
+  assert.ok(run('input.dash=.16;advance(8);hurt(100,1);G.p.hp===100 && G.p.cd<dashCD()/2'));
+  assert.equal(run('hurt(100,1);G.p.energy'), 45);
+});
+test('Fox fire consumes charge and clears enemy projectiles', () => {
+  const run = game();
+  assert.ok(
+    run(`
+    G.enemies=[];const foe=spawn('oni',210);
+    G.p.energy=100;input.cast=.14;shoot(foe,0,80);advance(35);
+    !G.bullets.length && foe.hp<foe.max && G.p.energy<100
+  `),
+  );
+});
+test('Boss locks the path, victory pays once, subsequent regions keep scaling', () => {
+  const run = game();
+  for (let stage = 0; stage < 5; stage++) {
+    assert.ok(run('G.p.x=G.stage*L+GATE-85;advance(2);G.arena && !!boss()'));
+    const hp = run('boss().max');
+    assert.ok(hp >= 510 + stage * 200);
+    assert.equal(run('hit(boss(),5000);advance(240);mode'), 'camp');
+    assert.equal(run('G.bosses'), stage + 1);
+    assert.equal(run('G.coins'), 40 * (stage + 1));
+    assert.equal(run("nextStage();mode='run';region()"), (stage + 1) % 3);
+    assert.ok(run('!G.arena && !G.seals && G.traps.length===3'));
+  }
+});
+test('A saved fight resumes from a plain JSON snapshot', () => {
+  const run = game();
+  run('G.p.x=GATE-85;advance(180);G=JSON.parse(JSON.stringify(G));advance(230)');
+  assert.ok(run('G.arena && Number.isFinite(boss().x) && G.p.hp<100'));
+});
+test('Automatic combat plays through a full region without manual input', () => {
+  const run = game();
+  const result = run(`
+   G.auto=true;
+   let frames=0;for(let i=0;i<120*450&&mode!=='camp';i++){
+     if(mode==='level'){learn(G.cards[+autoChoice().slice(-1)]);mode='run'}
+     if(G.arena)frames++;step(1/120)
+   }
+   [mode,G.kills,G.level,G.far,G.seals,frames/120]
+ `);
+  assert.equal(result[0], 'camp');
+  assert.ok(result[5] > 120 && result[5] < 330);
+  assert.ok(result[1] >= 8 && result[2] >= 3);
+});
+test('Strategies rank available cards and switch to healing at low HP', () => {
+  const run = game();
+  run("mode='level';G.cards=['power','ice','shell']");
+  for (let i = 0; i < 3; i++) assert.equal(run('meta.style=' + i + ';autoChoice()'), 'pick' + i);
+  assert.equal(run("mode='camp';G.p.hp=15;autoChoice()"), 'rest');
+});
+test('Golden heart reduces incoming damage below half health', () => {
+  const run = game();
+  run('G.p.hp=40;G.skills={shell:1,full:1};hurt(30,1)');
+  assert.equal(run('G.p.hp'), 20);
+});
+test('Reroll excludes previous cards, including near the skill cap', () => {
+  const run = game();
+  assert.ok(run('const first=offer();offer(first).every(k=>!first.includes(k))'));
+  assert.equal(run('for(const k in abilities)G.skills[k]=abilities[k][3];offer(first).length'), 0);
+});
+test('Active skills respect cooldowns and available targets', () => {
+  const run = game();
+  assert.ok(run("G.marks={};G.enemies=[];!useArt('mend')&&!useArt('storm')"));
+  assert.ok(run("G.p.hp=40;useArt('mend')&&G.p.hp===72&&!useArt('mend')"));
+  assert.ok(run("const target=spawn('oni',G.p.x+40);useArt('storm')&&target.mark===5&&target.hp<target.max"));
+  assert.ok(run("useArt('guard');hurt(50,1);G.p.hp===72&&!useArt('guard')"));
+});
+test('All 32 blessings can be bought, expire and free their paid slot', () => {
+  const run = game();
+  assert.ok(
+    run(`G.marks={};meta.bank=5000;
+ Object.keys(prices).length===32&&Object.keys(blessings).every(k=>{
+ const bank=meta.bank;
+ if(!buyMark(k)||buyMark(k)||meta.bank!==bank-prices[k])return false;
+ tickMarks(blessings[k][2]);return !hasMark(k)&&!G.paid.length
+ })`),
+  );
+});
+test('Paid marks are protected from random drops and survive reload', () => {
+  const run = game();
+  assert.ok(run(`G.marks={};meta.bank=0;!buyMark('blade')&&!buyMark('mud')`));
+  assert.ok(run(`meta.bank=100;buyMark('blade')&&buyMark('tempo')&&!buyMark('iron')&&meta.bank===64`));
+  assert.ok(
+    run(`tickMarks(23);G=JSON.parse(JSON.stringify(G));prepareBattle();
+ for(let i=0;i<20;i++)rewardMark();hasMark('blade')&&hasMark('tempo')&&Object.keys(G.marks).length===5`),
+  );
+});
+test('All eight forms trigger from gameplay, deal damage and respect cooldowns', () => {
+  const run = game();
+  run(`G.enemies=[];G.marks={};const p=G.p,e=spawn('oni',p.x+32);e.hp=e.max=1e6;
+ p.combo=3;G.hits=19;G.skills.lucky=7;hit(e,1,1,true);hit(e,1,1,true);G.skills={};
+ const before=e.hp;G=JSON.parse(JSON.stringify(G));prepareBattle();`);
+  assert.ok(run('G.formCounts.crescent===1&&G.formCounts.shadow===1&&G.formCounts.edge===1'));
+  assert.ok(run(`for(let i=0;i<60;i++)tickForms(1/120);!G.pulses.length&&G.enemies[0].hp<before`));
+  assert.ok(run(`spawn('oni',G.p.x-100);tickForms(.1);G.formCounts.vortex===1&&G.enemies[1].x>G.p.x-100`));
+  assert.ok(run(`G.p.jumps=2;G.p.y=-1;G.p.vy=220;heroStep(.01,input);G.formCounts.quake===1`));
+  assert.ok(run(`G.p.dash=.1;hurt(5,1);G.formCounts.echo===1`));
+  assert.ok(run(`G.p.dash=G.p.immune=0;G.p.hp=30;hurt(4,1);G.formCounts.blood===1`));
+  assert.ok(
+    run(`G.p.cast=.355;heroStep(.01,input);G.formCounts.fox===1&&Object.keys(G.formCounts).length===8`),
+  );
+});
+test('Version four checkpoints initialize all new fields', () => {
+  const run = game();
+  assert.ok(
+    run(`delete G.paid;delete G.formCounts;delete G.formCD;delete G.pulses;prepareBattle();advance(50);
+ !G.paid.length&&!G.pulses.length&&G.formCounts&&G.formCD`),
+  );
+});
+test('Boss phases pay once and legacy snapshots retain health percentage', () => {
+  const run = game();
+  run(
+    'G.p.x=GATE-85;advance(2);const e=boss();e.hp=300;e.max=500;delete e.phase;delete G.cool;prepareBattle()',
+  );
+  assert.ok(run('e.phase===2&&e.hp/e.max===.6&&G.cool'));
+  assert.ok(run('const before=meta.bank;e.hp=e.max*.34;advance(16);e.phase===3&&meta.bank===before+20'));
+});
+test('All 50 status effects survive saves, tick down and expire', () => {
+  const run = game();
+  assert.ok(
+    run(
+      'Object.keys(blessings).length===32&&Object.keys(afflictions).length===18&&Object.keys(sealsBook).length===50',
+    ),
+  );
+  assert.ok(
+    run(`Object.keys(sealsBook).every(k=>{
+ G.marks={};grantMark(k,false);tickMarks(.5);
+ G=JSON.parse(JSON.stringify(G)); prepareBattle();
+ if(G.marks[k]!==sealsBook[k][2]-.5)return false;
+ tickMarks(G.marks[k]);return !hasMark(k);
+ })`),
+  );
+  assert.ok(run('delete G.marks;prepareBattle();!afflicted()'));
+});
+test('Mark caps are independent, cleansing works at full HP, clean blocks curses', () => {
+  const run = game();
+  assert.ok(
+    run(`G.marks={};['blade','iron','tempo','mist','gale','pulse','leak','crack','rush'].forEach(k=>grantMark(k,false));
+ Object.keys(G.marks).length===7&&!hasMark('iron')&&!hasMark('leak')`),
+  );
+  assert.ok(run("useArt('mend')&&!afflicted()&&Object.keys(G.marks).length===5"));
+  assert.ok(run("grantMark('clean');grantMark('weak');!afflicted()"));
+});
+test('Periodic effects pulse once per second and poison cannot kill', () => {
+  const run = game();
+  assert.ok(
+    run(
+      "G.marks={};G.p.hp=3;G.p.energy=0;grantMark('poison');grantMark('pulse');for(let i=0;i<720;i++)tickMarks(1/120);G.p.hp===1&&!hasMark('poison')&&G.p.energy===18",
+    ),
+  );
+});
+test('Temporary bonuses affect combat without raising boss HP', () => {
+  const run = game();
+  assert.ok(
+    run(
+      "G.marks={};const hp=bossHealth();grantMark('blade');grantMark('tempo');grantMark('keen');bossHealth()===hp&&strikeDamage()>16&&attackSpeed()>1&&critChance()>.2",
+    ),
+  );
+  assert.ok(run("G.p.hp=40;grantMark('bloom');useArt('mend')&&G.p.hp===87"));
+});
+test('Reward sources, damage and perfect dodge apply or cleanse marks', () => {
+  const run = game();
+  assert.ok(
+    run(
+      "G.marks={};collect({type:'chest',x:200,y:0});collect({type:'seal',x:200,y:0});Object.keys(G.marks).length===2",
+    ),
+  );
+  assert.ok(run('G.marks={};hurt(1,1);G.p.immune=0;hurt(1,1);afflicted()'));
+  assert.ok(run('G.p.dash=.1;hurt(5,1);!afflicted()'));
+});
