@@ -1166,6 +1166,277 @@
       }
     }
   }
+  // Each creature is assembled around the same foot origin as the player.
+  const wild = {
+    boar: part(
+      -13,
+      -16,
+      `
+    .........x...x...........
+    .......xxrx.xxrx.xx......
+    .....xxrRyrxrRRrxRrx.....
+    ....xrRyggRRyyRyhhrxx....
+    ...xkrrooRRrrrhhxvxxrx...
+    ..xvkkhhrkkhhhkkxnbxrxx..
+    .xknbnnkkxgxkkkvxxxyyvx..
+    .xnbbnnvkkxgxxvvbbvxGGxx.
+    xknbnnvbvvxogxxvnxxrrxcox
+    xvnvvkkvvvxkxgxxvxgxxxxox
+    xvvkkvvnnbxkoxkkvxggxkxxW
+    .xvvvxxnvvvxxkkvxxgWWWWxW
+    ..xvvxxvvvxxxxkvvxggWWggx
+    ...xxx.xxxx...xvvxxxxxxx.
+    ...............xx........`,
+    ),
+    cap: part(
+      -10,
+      -16,
+      `
+    .......xxxxxx.......
+    .....xxlpppddxx.....
+    ....xlWWllpppddx....
+    ...xlpWlllpaappdx...
+    ..xlppppdppWWppddx..
+    ..xpjGpdddddpppggx..
+    .xdpppddvvvdddppddx.
+    xdddvxxjjjjjxxvvdddx
+    xxxjiijGGGGGjjiijxxx
+    ...xxjxxvvvxjjxx....
+    .....xwwmmmmmxx.....
+    ....xWmxxmxxmccx....
+    ....xWmxjmxjmnmx....
+    .....xwmmbbmmcx.....
+    ......xxccccxx......
+    ........xxxx........`,
+      { l: '#efafff', p: '#af52de', d: '#5a269b', j: '#a8fd64' },
+    ),
+    drum: part(
+      -10,
+      -19,
+      `
+    ...xxx.......xxx....
+    ..xggoxxxxxxxogox...
+    ..xokxoygggyoxkox...
+    ...xxoygggggyoxx....
+    ...xooxxxxxxooox....
+    ..xogxvGxwxGxvgox...
+    ..xoyxkkxmxkkxyox...
+    ...xwWWxxkxxWWwx....
+    ...xkwmmWWWmmwkx....
+    ..xrrhxxxxxxxhrrx...
+    ..xhxxgWWWWggxxhx...
+    ..xxogwooooyygoxx...
+    ..xxgyogggggoogyx...
+    ..xxgogxxgxxgoggx...
+    ..xxgogxggxggogox...
+    ...xxgogxxxgogox....
+    ...xkxgyoooyggxkx...
+    ....xxxgggggxxxx....
+    .......xxxxx........`,
+    ),
+    stag: part(
+      -11,
+      -17,
+      `
+    ..............x...x...
+    ...........xxxiaxxaxxx
+    ............xtiiaaaix.
+    .............xwWWwmxx.
+    ............xawmxGxwwx
+    ............ximwnmmcbx
+    ............xtiawmxxx.
+    ...xxxxxxxxxtiuwwmx...
+    ..xaiaiiuuiuitiwmax...
+    .xawuiwtituitiawmx....
+    xaittuiiuwiuiiwmcx....
+    .xxuiibttubtuigox.....
+    ..xtttbbbtbtbggx......
+    ..xbtbxxxxxbttx.......
+    ...xxx.....xxx........`,
+    ),
+    moth: part(
+      -5,
+      -8,
+      `
+    .x......x.
+    ..x.xx.x..
+    ..xgGGgx..
+    .xpplpppx.
+    .xGxppxGx.
+    ..xpgppx..
+    ...xGGx...
+    ...xppx...
+    ....xx....`,
+      { p: '#ad62eb', l: '#ffc3ff' },
+    ),
+    shell: part(
+      -13,
+      -18,
+      `
+    ...........x..............
+    ......x...xax...x.........
+    .....xix..xWix.xax........
+    .....xWaxxiWiaxWWx........
+    ...xxiiWWiWWWmiiaxx..x....
+    .xxiaxxaiimmmixxiiixaax...
+    .xWaxbbxxmaiaxbbxxiWiax...
+    .xibnbcbximmixcbbnxiax....
+    xabnxcmmbxxxxbcmxbnxxx....
+    xibbbxmbbxGGxbmxbbbxnxxx..
+    xbcmbbxbbxggxbbxbbcxcbnxx.
+    xncmmbxbxxxxxxbxbmcxnxGmx.
+    xnbbmmxxcmWWmcxxmbnxnxxxax
+    xbbnnbbbxxxxxxbbbnnbmWWmx.
+    .xWiaaaiaaaaiaaaiaWxbbxx..
+    ..xxxxxnbbbbbnxxxxxx......
+    .......xxxxxxx............`,
+    ),
+    scorpion: part(
+      -11,
+      -10,
+      `
+    ..............x....x
+    .....xxxxxx..xRx..xR
+    ...xxrrhhkkxxxyRxxRx
+    ..xRyhxxhrrkkxRRrrx.
+    .xrrhxggxhhrrxxkkx..
+    xRrhxhkkxkkxgGxRhhx.
+    xhhxxxhhxxvxxxvkhhx.
+    .xkkhxxvvknnkxxkkx..
+    ..xxxxxxxxxxxxxxx...`,
+    ),
+    wheel: part(
+      -7,
+      -12,
+      `
+    xggx......xggx
+    .xogxxxxxxgox.
+    .xWgWWWWWWgWx.
+    .xgWrogrorWgx.
+    .xWkxWWWWxkWx.
+    .xrxGxkkxGxrx.
+    .xoxxxWWxxxox.
+    ..xWWgxxgWWx..
+    ..xgWrrrrWgx..
+    ...xWxxxxWx...
+    ....xgWWgx....
+    .....xxxx.....`,
+    ),
+    raven: part(
+      -7,
+      -10,
+      `
+    ....xx..xx....
+    ....xrxxRrx...
+    ...xxkkrhx....
+    ..xnvbbnxxx...
+    ..xvbnnxGGx...
+    .xnbvvvhxoggo.
+    xnnvrrkvvxoooox
+    xvvrRyhhxx....
+    .xkkrogx......
+    ..xvvxx.......
+    ...xx.........`,
+    ),
+  };
+  function wildPose(c, type, pose, f, t) {
+    const wind = pose === 'windup',
+      strike = pose === 'attack',
+      run = pose === 'run';
+    const beat = sin(t * (run ? 17 : 5)),
+      swing = strike ? sin(PI * f) : 0;
+    const limb = (x, y, u, v, col, w = 2) => {
+      line(c, ink, x, y, u, v, w + 2);
+      line(c, col, x, y, u, v, w);
+    };
+    c.save();
+    if (type === 'boar' || type === 'stag' || type === 'shell' || type === 'drum') {
+      const gap = type === 'drum' ? 8 : 12;
+      for (const side of [-1, 1])
+        for (const z of [-1, 1]) {
+          const x = side * gap + z * 3,
+            dx = run || strike ? side * z * beat * 5 : 0;
+          limb(
+            x,
+            -12,
+            x + dx,
+            -3,
+            z < 0 ? '#364068' : type === 'stag' ? '#86dfef' : '#75405a',
+            type === 'stag' ? 2 : 4,
+          );
+          rect(c, z > 0 ? gold : ink, x + dx - 2, -3, 5, 2);
+        }
+    }
+    c.translate(0, round(beat * (run ? 2 : 1) + (wind ? f * 3 : 0) - swing * 2));
+    if (type === 'stag') {
+      for (const j of [-1, 1]) {
+        const y = -29 + 2 * j;
+        limb(10, y, 10 + j * 8, y - 10, ice);
+        limb(10 + j * 8, y - 10, 10 + j * 8, y - 16, '#7effff');
+        limb(10 + j * 4, y - 5, 10 + j * 4, y - 12, gold, 1);
+        limb(10 + j * 8, y - 10, 10 + j * 13, y - 12, '#7effff', 1);
+      }
+    } else if (type === 'drum') {
+      for (let j = 0; j < 4; j++)
+        limb(-13 - j * 3, -8 - j * 4, -16 - j * 3, -12 - j * 4, j % 2 ? '#de8c39' : '#4d2947', 7);
+    } else if (type === 'scorpion') {
+      let x = -12,
+        y = -11;
+      for (let i = 0; i < 8; i++) {
+        const a = PI + i * 0.365 + swing * 0.65 + beat * 0.09;
+        const u = x + cos(a) * 5,
+          v = y + sin(a) * 5;
+        limb(x, y, u, v, i % 2 ? '#b82b43' : '#612041', 4);
+        x = u;
+        y = v;
+      }
+      limb(x, y, x + 2, y + 7, fire, 3);
+      rect(c, gold, x + 2, y + 6, 2, 3);
+      for (let i = -1; i < 3; i++) limb(i * 6 - 7, -9, i * 8 - 10 + beat * 2, -1, '#b32c49');
+      for (const j of [-1, 1]) limb(11, -8, 21 + swing * 5, -8 + j * 6, fire, 4);
+    } else if (type === 'wheel') {
+      for (let i = 0; i < 14; i++) {
+        const a = t * (wind ? 7 : 2) + (i * PI) / 7,
+          dx = cos(a),
+          dy = sin(a);
+        limb(14 * dx, -12 + 14 * dy, 21 * dx - 4 * dy, -12 + 21 * dy + 4 * dx, i % 2 ? fire : gold, 3);
+      }
+    } else if (type === 'moth' || type === 'raven') {
+      const pale = type === 'moth';
+      for (const j of [-1, 1]) {
+        c.save();
+        c.translate(0, -10);
+        c.scale(j, 1);
+        c.rotate(sin(t * 11) * 0.4 + (wind ? -0.6 : 0));
+        for (let i = 0; i < 6; i++) {
+          const x = 25 - i * 2,
+            y = -14 + i * 5;
+          limb(3, i - 3, x, y, pale ? '#9a4cb6' : '#372a60', 5);
+          line(c, pale ? '#edbaff' : '#f75143', x * 0.66, y * 0.62, x, y, 3);
+          rect(c, pale ? '#ffffff' : gold, x, y, 2, 2);
+        }
+        if (pale) {
+          limb(13, -3, 14, -5, ink, 6);
+          rect(c, '#55ffe7', 12, -6, 4, 4);
+        }
+        c.restore();
+      }
+    } else if (type === 'cap') {
+      for (let j = 0; j < 4; j++) limb(j * 6 - 10, -9, j * 7 - 11 + beat * 2, -1, '#9664c8');
+    }
+    c.save();
+    c.scale(2, 2);
+    wild[type](c, 0, 0);
+    c.restore();
+    if (type === 'drum')
+      for (const j of [-1, 1]) {
+        const x = j * (20 - swing * 15);
+        limb(j * 14, -19, x, -29 + swing * 18, gold);
+        rect(c, ice, x - 2, -31 + swing * 18, 5, 5);
+      }
+    c.restore();
+  }
+
   function enemy(c, type, x, y, dir, pose = 'idle', phase = 0, t = 0, biome = 0) {
     begin(c, x, y, dir);
     const wind = pose === 'windup',
@@ -1175,6 +1446,7 @@
       const squash = wind ? 5 * phase : rush ? -2 : hit ? 4 : sin(t * (pose === 'run' ? 15 : 5)) * 1.65;
       ooze(c, -11 - squash * 0.5, -22 + squash, 23 + squash, 22 - squash);
     }
+    if (wild[type]) wildPose(c, type, pose, phase, t);
     if (type === 'oni') brute(c, pose, phase, t);
     if (type === 'boss') warlord(c, pose, phase, t, biome);
     if (type === 'bat') bat(c, pose, phase, t);

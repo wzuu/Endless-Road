@@ -295,3 +295,103 @@ test('Perfect dodge renders echo safely on the first frame and throughout expans
   );
   assert.ok(radii.some((r) => r > 150));
 });
+
+test('Each realm introduces three distinct beasts without changing the tutorial', () => {
+  const run = game();
+  assert.ok(
+    run(`
+    const seen = new Set();
+    G.enemies.slice(0,3).every(e=>e.type==='slime') &&
+    [0,1,2].every(i=>{
+      if(i) nextStage();
+      const local = new Set(G.enemies.map(e=>e.type).filter(k=>beasts[k]));
+      local.forEach(k=>seen.add(k));
+      return local.size===3 && seen.size===3*(i+1);
+    }) && seen.size===Object.keys(beasts).length
+  `),
+  );
+});
+test('Every beast telegraphs then hits a stationary player with its own curse after a save round trip', () => {
+  for (const id of game()('Object.keys(beasts)')) {
+    const run = game();
+    assert.ok(
+      run(`
+      G.enemies=[];G.marks={};G.p.x=100;G.p.immune=0;
+      const foe=spawn('${id}',160);foe.cd=0;
+      enemyStep(foe,1/120);
+      foe.state==='windup' && G.p.hp===100 && !G.bullets.length
+    `),
+      id,
+    );
+    assert.ok(
+      run(`
+      G=JSON.parse(JSON.stringify(G));prepareBattle();
+      for(let i=0;i<235&&G.p.hp===100;i++){
+        enemyStep(G.enemies[0],1/120);
+        for(const q of G.bullets)if(q.life>0)bulletStep(q,1/120);
+      }
+      G.p.hp<100 && hasMark(beasts['${id}'].hex)
+    `),
+      id,
+    );
+  }
+});
+test('Guard, dash and ward block the curse along with damage', () => {
+  const run = game();
+  assert.ok(
+    run(`
+    G.enemies=[];G.marks={};G.p.immune=0;G.guard=1;hurt(12,1,'ash');
+    G.p.immune=0;G.p.dash=.2;hurt(12,1,'ash');
+    G.p.dash=0;G.ward=1;hurt(12,1,'ash');
+    !G.ward && G.p.hp===100&&!afflicted()
+  `),
+  );
+});
+test('Drum protects nearby allies only and the fire disc returns if dodged', () => {
+  const run = game();
+  assert.ok(
+    run(`
+    G.enemies=[];const drum=spawn('drum',300),near=spawn('bat',360),far=spawn('oni',500);
+    beastCast(drum);near.barrier===3.5&&!far.barrier&&!drum.barrier&&G.bullets.length===2
+  `),
+  );
+  assert.ok(
+    run(`
+    G.p.x=10;G.marks={};beastCast(spawn('wheel',300));
+    const q=G.bullets.at(-1),vx=q.vx;
+    for(let i=0;i<200;i++)bulletStep(q,1/120);
+    q.life>0&&vx*q.vx<0
+  `),
+  );
+});
+test('Hunting rewards are once per species per stage, even for legacy saves', () => {
+  const run = game();
+  assert.ok(
+    run(`
+    delete G.hunted;G.marks={};hit(spawn('cap',140),100);
+    G.hunted.cap&&hasMark('clean')
+  `),
+  );
+  assert.ok(
+    run(`
+    G.marks={};hit(spawn('cap',140),100);
+    !hasMark('clean')&&meta.journal['foe/cap']===2
+  `),
+  );
+  assert.ok(run('nextStage();!G.hunted.cap'));
+});
+test('Shell armor protects the front but opens during recovery', () => {
+  const run = game();
+  assert.ok(
+    run(`
+    G.marks={}; G.p.x=100;
+    function damage(dir,state){
+      const e=spawn('shell',150);e.dir=dir;e.state=state;
+      seed=42;hit(e);
+      return e.max-e.hp;
+    }
+    const rear=damage(1,'windup');
+    damage(-1,'windup')<rear && damage(-1,'recover')===rear
+  `),
+  );
+});

@@ -118,7 +118,85 @@ function thorns(x, t) {
   }
   c.restore();
 }
+function beastWarning(e, b, f) {
+  const col = b.color;
+  function lane(x, w) {
+    rect(x, -5, w, 5, '#4a0f26dd');
+    rect(x, -4, w, 2, '#ff4534');
+    rect(x, -4, w * f, 2, col);
+    for (const edge of [x, x + w]) line(edge, -4, edge, -10, col, 2);
+  }
+  if (e.type === 'boar') {
+    lane(e.x + (e.dir < 0 ? -178 : 0), 178);
+    for (let i = 1; i < 5; i++) {
+      const x = e.x + e.dir * (i * 34 + f * 10);
+      for (const dy of [-5, 5]) line(x, -13, x - 5 * e.dir, -13 + dy, col, 2);
+    }
+  } else if (e.type === 'shell') lane(e.x - 78, 156);
+  else if (e.type === 'scorpion' || e.type === 'cap') lane(e.tx - 19, 38);
+  else if (e.type === 'stag') {
+    for (const x of [e.tx, e.tx - 65 * e.dir]) {
+      lane(x - 14, 28);
+      rect(x, -125, 1, 118, '#80efff80');
+      for (let i = 0; i < 5; i++) rect(x - 4 + i, -130 + i * 3, 9 - 2 * i, 3, col);
+    }
+  } else if (e.type === 'wheel') {
+    const dx = e.dir * 176;
+    for (const dir of [-1, 1]) {
+      const y = -17 - dir * 4;
+      line(e.x, y, e.x + dx, y, col, 1);
+      const x = e.x + dx * (dir > 0 ? f : 1 - f);
+      for (const dy of [-3, 3]) line(x, y, x - 5 * dir * e.dir, y + dy, col, 2);
+    }
+  } else if (e.type === 'drum') {
+    lane(e.x - 75, 150);
+    for (const ally of G.enemies)
+      if (ally !== e && ally.hp > 0 && abs(ally.x - e.x) <= 135)
+        line(e.x, -24, ally.x, ally.y - 14, '#ffdf899c', 1);
+  } else {
+    const y = e.y - e.h * 0.66,
+      a = Math.atan2(e.ty - y, e.tx - e.x);
+    for (const offset of e.type === 'raven' ? [-0.29, 0, 0.29] : [0]) {
+      for (let i = 0; i < 12; i++) {
+        const dist = (i + f) * 12;
+        rect(e.x + cos(a + offset) * dist, y + sin(a + offset) * dist, 3, 2, col);
+      }
+    }
+  }
+  light(e.x, e.y - 16, 32, col, 0.48 * f);
+}
+function wildShot(q) {
+  const { x, y, species } = q,
+    col = beasts[species].color;
+  light(x, y, 21, col, 0.68);
+  if (species === 'wheel') {
+    for (let j = 0; j < 6; j++) {
+      const a = q.life * 12 + (PI * j) / 3;
+      line(x + 5 * cos(a), y + 5 * sin(a), x + 10 * cos(a + 0.5), y + 10 * sin(a + 0.5), col, 2);
+    }
+    arc(x, y, 6, 0, PI * 2, '#fff5b4', 2);
+  } else if (species === 'stag') {
+    for (let j = 0; j < 5; j++) rect(x - 4 + j, y - 10 + j * 4, 9 - j * 2, 4, col);
+    rect(x - 1, y - 9, 2, 14, '#ffffff');
+  } else if (species === 'drum') {
+    const a = q.vx < 0 ? PI : 0;
+    for (let i = 0; i < 3; i++) arc(x + sign(q.vx) * i * 5, y, 8, a - PI / 2, a + PI / 2, col, 2);
+  } else if (species === 'raven') {
+    line(x - q.vx * 0.12, y - q.vy * 0.12, x, y, col, 4);
+    line(x - q.vx * 0.06, y - q.vy * 0.06, x, y, '#fff2a1', 2);
+  } else {
+    oval(x, y, 7, 7, '#3f1456');
+    oval(x, y, 5, 5, col);
+    star(x - 1, y - 1, 3, '#ffffff');
+    for (let i = 0; i < 3; i++) {
+      const a = i * 2.09 + q.life * 6;
+      rect(x + cos(a) * 9, y + sin(a) * 9, 2, 2, col);
+    }
+  }
+}
+
 function telegraph(e) {
+  if (beasts[e.type]) beastWarning(e, beasts[e.type], clamp(1 - e.t / e.time, 0, 1));
   const f = 1 - e.t / e.time,
     x = round(e.x),
     y = round(e.y - e.h - 9);
@@ -163,6 +241,30 @@ function enemyView(e) {
     }
   }
   if (state === 'windup') telegraph(e);
+  if (e.move === 'scorpion' && state === 'attack') {
+    const lift = sin(PI * clamp(1 - e.t / e.time, 0, 1)) ** 0.45;
+    for (let j = -1; j <= 1; j++) {
+      const height = lift * (j ? 32 : 55),
+        cx = e.tx + j * 12;
+      for (let i = 0; i < 6; i++)
+        rect(
+          cx - 6 + i,
+          (-height * i) / 6 - height / 6,
+          13 - 2 * i,
+          ceil(height / 6),
+          i < 3 ? '#ae1748' : '#ff6357',
+        );
+      line(cx - 4, 0, cx, -height, '#ffe294', 2);
+    }
+  }
+  if (e.move === 'shell' && state === 'attack') {
+    for (let i = -5; i <= 5; i++) {
+      const h = sin(PI * clamp(e.t / e.time, 0, 1)) * (i % 2 ? 25 : 16);
+      line(x + 14 * i, -2, x + 14 * i, -h, '#70bcff', 5);
+      line(x + 14 * i, -3, x + 14 * i, -h, '#d3ffff', 2);
+    }
+  }
+
   const pose =
     e.flash > 0.04 && state !== 'attack' && state !== 'windup'
       ? 'hurt'
@@ -170,11 +272,17 @@ function enemyView(e) {
         ? 'idle'
         : state;
   const progress = e.t > 0 ? 1 - e.t / e.time : 0;
-  if (type !== 'bat')
+  if (type !== 'bat' && !beasts[type]?.fly)
     castShadow(x, y, x - G.cam, 1, (ctx) =>
       Actors.enemy(ctx, type, 0, 0, e.dir, pose, progress, G.age, region()),
     );
   Actors.enemy(c, type, x, y, e.dir, pose, progress, G.age, region());
+  if (e.barrier > 0) arc(x, y - h * 0.5, h * 0.64 + 4, 0, PI * 2, '#ffdb59', 2);
+  if (type === 'shell' && state !== 'recover') {
+    const a = e.dir === 1 ? 0 : PI;
+    arc(x, y - 14, 28, a - 0.65, a + 0.65, '#8bf7ff', 2);
+  }
+  if (beasts[type] && state === 'windup') textAt(beasts[type].name, x, y - h - 23, 8, beasts[type].color);
   if (e.flash) light(x, y - h * 0.52, h * 0.82, '#fff2dc', e.flash * 8);
   if (e.hp < e.max && type !== 'boss' && state !== 'windup') {
     rect(x - 12, y - h - 10, 24, 4, '#1c1027');
@@ -182,6 +290,7 @@ function enemyView(e) {
   }
 }
 function bulletView(q) {
+  if (q.species) return wildShot(q);
   const { x, y, kind, vx, vy } = q;
   if (kind === 'wave') {
     light(x, y, 28, '#20dfff', 0.8);

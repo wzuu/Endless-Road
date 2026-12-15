@@ -115,6 +115,138 @@ const ENEMIES = {
   mage: [50, 12, 29, 34, 168, 0.67],
   boss: [510, 21, 43, 65, 112, 0.76],
 };
+// Species data is shared by the encounter director, combat, telegraphs and journal.
+const beasts = {
+  boar: {
+    name: '赤鬃獠猪',
+    desc: '直线冲锋，跳过獠牙',
+    stats: [91, 14, 53, 30, 142, 0.59],
+    duration: 0.46,
+    hex: 'crack',
+    gift: 'blade',
+    color: '#ffad56',
+  },
+  cap: {
+    name: '紫伞菇',
+    desc: '抛射毒孢，离开落点',
+    stats: [48, 8, 24, 30, 196, 0.56],
+    duration: 0.29,
+    hex: 'poison',
+    gift: 'clean',
+    color: '#bbff67',
+  },
+  drum: {
+    name: '铜鼓狸',
+    desc: '击鼓护友，跳过音波',
+    stats: [66, 9, 38, 34, 170, 0.61],
+    duration: 0.38,
+    hex: 'weak',
+    gift: 'pulse',
+    color: '#ffd268',
+  },
+  stag: {
+    name: '琉璃雪鹿',
+    desc: '双列落冰，横移避开',
+    stats: [82, 14, 49, 43, 201, 0.72],
+    duration: 0.35,
+    hex: 'mud',
+    gift: 'mist',
+    color: '#80ffff',
+  },
+  moth: {
+    name: '梦魇蛾',
+    desc: '短时追踪，绕开光球',
+    stats: [48, 10, 42, 24, 184, 0.52],
+    duration: 0.3,
+    hex: 'leak',
+    gift: 'focus',
+    color: '#ef97ff',
+    fly: true,
+  },
+  shell: {
+    name: '玄冰甲兽',
+    desc: '跳过地震，绕背破甲',
+    stats: [98, 15, 34, 32, 89, 0.71],
+    duration: 0.33,
+    hex: 'heavy',
+    gift: 'iron',
+    color: '#88bfff',
+  },
+  scorpion: {
+    name: '地狱钩蝎',
+    desc: '锁定脚下，移动避刺',
+    stats: [84, 15, 48, 29, 181, 0.74],
+    duration: 0.34,
+    hex: 'wound',
+    gift: 'drain',
+    color: '#ff7575',
+  },
+  wheel: {
+    name: '焚轮鬼面',
+    desc: '火轮折返，留意身后',
+    stats: [72, 12, 39, 34, 180, 0.52],
+    duration: 0.44,
+    hex: 'ash',
+    gift: 'flame',
+    color: '#ff893a',
+  },
+  raven: {
+    name: '烬羽鸦',
+    desc: '三向火羽，穿隙闪避',
+    stats: [58, 11, 62, 27, 178, 0.53],
+    duration: 0.34,
+    hex: 'blind',
+    gift: 'keen',
+    color: '#ff668c',
+    fly: true,
+  },
+};
+for (const [id, b] of Object.entries(beasts)) ENEMIES[id] = b.stats;
+function beastCast(e) {
+  const b = beasts[e.type],
+    y = e.y - e.h * 0.66;
+  const aim = Math.atan2(e.ty - y, e.tx - e.x);
+  function orb(x, y, vx, vy, extra = {}) {
+    G.bullets.push({ x, y, vx, vy, kind: 'dark', species: e.type, life: 2.6, dmg: e.power, ...extra });
+  }
+  burst(e.x, y, b.color, 9);
+  Sound.fx(e.type === 'drum' || e.type === 'shell' ? 'hit' : 'slash2');
+  switch (e.type) {
+    case 'cap': {
+      const time = 0.76;
+      orb(e.x, y, (e.tx - e.x) / time, (-7 - y) / time - 190 * time, { gravity: 380 });
+      break;
+    }
+    case 'drum':
+      for (const ally of G.enemies)
+        if (ally !== e && ally.hp > 0 && abs(ally.x - e.x) <= 135) {
+          ally.barrier = 3.5;
+          fx('ring', ally.x, ally.y - 14, 0.32, b.color, { r: 28 });
+        }
+      for (const dir of [-1, 1]) orb(e.x, -8, dir * 160, 0);
+      break;
+    case 'stag':
+      for (const offset of [0, -65 * e.dir]) orb(e.tx + offset, -128, 0, 263);
+      break;
+    case 'moth':
+      orb(e.x, y, cos(aim) * 123, sin(aim) * 123, { track: 0.72 });
+      break;
+    case 'shell':
+      fx('ring', e.x, -9, 0.35, b.color, { r: 78 });
+      tremor(3);
+      break;
+    case 'wheel':
+      orb(e.x, -17, e.dir * 265, 0, { accel: -e.dir * 198, life: 2.8 });
+      break;
+    case 'raven':
+      for (const delta of [-0.29, 0, 0.29]) orb(e.x, y, cos(aim + delta) * 164, sin(aim + delta) * 164);
+      break;
+    case 'scorpion':
+      burst(e.tx, -4, b.color, 18);
+      break;
+  }
+}
+
 const L = 2580,
   GATE = 2260;
 let G = null,
@@ -315,7 +447,13 @@ function pilot() {
       !['rain', 'mage'].includes(e.move)
     )
       danger = true;
-    if (e.state === 'attack' && e.move === 'rush' && d < 68) danger = true;
+    if (
+      e.state === 'windup' &&
+      e.t < 0.13 &&
+      ((e.move === 'boar' && d < 145) || (e.move === 'scorpion' && abs(p.x - e.tx) < 24))
+    )
+      danger = true;
+    if (e.state === 'attack' && ['rush', 'boar'].includes(e.move) && d < 68) danger = true;
   }
   if (king) {
     const dx = king.x - p.x;
@@ -605,7 +743,7 @@ function spawn(type, x) {
     id: ++G.serial,
     type,
     x,
-    y: type === 'bat' ? -42 : 0,
+    y: type === 'bat' ? -42 : beasts[type]?.fly ? -29 : 0,
     h: type === 'boss' ? [65, 74, 82][region()] : h,
     dir: -1,
     hp: maxHP,
@@ -635,31 +773,32 @@ function fillStage() {
     [
       ['slime'],
       ['slime', 'slime'],
-      ['bat', 'slime'],
-      ['oni'],
-      ['mage', 'slime'],
-      ['bat', 'oni'],
-      ['mage', 'oni'],
+      ['cap', 'slime'],
+      ['boar'],
+      ['bat', 'drum'],
+      ['oni', 'cap'],
+      ['boar', 'drum', 'mage'],
     ],
     [
-      ['oni', 'bat'],
-      ['bat', 'slime', 'bat'],
-      ['slime', 'mage'],
-      ['oni', 'oni'],
-      ['mage', 'bat'],
-      ['slime', 'oni', 'bat'],
-      ['oni', 'mage'],
+      ['oni', 'moth'],
+      ['stag', 'slime'],
+      ['shell', 'bat'],
+      ['mage', 'moth'],
+      ['shell', 'stag'],
+      ['moth', 'oni', 'bat'],
+      ['shell', 'mage'],
     ],
     [
-      ['bat', 'mage'],
-      ['oni', 'slime', 'slime'],
-      ['mage', 'mage'],
-      ['oni', 'bat'],
-      ['slime', 'oni', 'mage'],
-      ['bat', 'bat', 'oni'],
-      ['oni', 'mage', 'bat'],
+      ['raven', 'oni'],
+      ['scorpion', 'slime', 'slime'],
+      ['wheel', 'bat'],
+      ['oni', 'scorpion'],
+      ['slime', 'wheel', 'raven'],
+      ['raven', 'mage', 'oni'],
+      ['scorpion', 'wheel'],
     ],
   ];
+  G.hunted = {};
   const waves = [...patterns[region()]];
   if (G.stage)
     for (let n = waves.length - 1; n > 0; n--) {
@@ -669,7 +808,7 @@ function fillStage() {
   for (let i = 0; i < 7; i++) {
     const x = start + 325 + 252 * i + round(random() * 32);
     waves[i].forEach((type, j) => spawn(type, x + 48 * j));
-    if (G.stage > 2 && i % 2 === 0) spawn(choice(['slime', 'bat', 'oni']), x + 141);
+    if (G.stage > 2 && i % 2 === 0) spawn(choice(['slime', 'bat', 'oni']), x + 182);
     if (i === 2 || i === 5) item('chest', x + 157, -10);
     else if (i !== 4) {
       const high = i > 0 && random() < 0.63;
@@ -833,12 +972,18 @@ function hit(e, mult = 1, dir = 1, melee = false) {
   if (e.hp <= 0) return;
   const p = player(),
     crit = random() < critChance();
-  const amt = round(
-    strikeDamage() *
-      (e.hp < e.max * 0.3 ? 1 + 0.25 * hasMark('finish') : 1) *
-      (e.mark > 0 ? 1.3 : 1) *
-      mult *
-      (crit ? 2 : 1),
+  const armored = e.type === 'shell' && e.state !== 'recover' && (p.x - e.x) * e.dir > 0;
+  const amt = max(
+    1,
+    round(
+      strikeDamage() *
+        (armored ? 0.48 : 1) *
+        (e.barrier > 0 ? 0.6 : 1) *
+        (e.hp < e.max * 0.3 ? 1 + 0.25 * hasMark('finish') : 1) *
+        (e.mark > 0 ? 1.3 : 1) *
+        mult *
+        (crit ? 2 : 1),
+    ),
   );
   e.hp -= amt;
   // Phase transitions grant separate rewards at 70% and 35%.
@@ -848,7 +993,7 @@ function hit(e, mult = 1, dir = 1, melee = false) {
   }
   e.flash = 0.11;
   const heavy = e.type === 'boss',
-    big = e.type === 'oni';
+    big = ['oni', 'boar', 'shell'].includes(e.type);
   if (!heavy && e.state !== 'attack') {
     e.push = dir * (big ? 36 : 78);
     e.stun = big ? 0.055 : 0.13;
@@ -888,6 +1033,12 @@ function hit(e, mult = 1, dir = 1, melee = false) {
     fx('ring', x, y, 0.28, '#ffdfa7', { r: heavy ? 93 : 28 });
     if (!heavy) {
       if ((G.kills - G.bosses) % 3 === 0) rewardMark();
+      const beast = beasts[e.type];
+      if (beast && !G.hunted?.[e.type]) {
+        (G.hunted ??= {})[e.type] = true;
+        if (hasMark(beast.gift)) rewardMark();
+        else grantMark(beast.gift);
+      }
       Sound.fx('kill');
       for (let i = 0; i < (big ? 5 : 3); i++) item('coin', x, y, random() * 77 - 38, -90 - random() * 64);
       if (random() < 0.15) item(choice(['heart', 'blue', 'ward', 'fury']), x, y, 0, -184);
@@ -912,7 +1063,7 @@ function hit(e, mult = 1, dir = 1, melee = false) {
     });
   }
 }
-function hurt(dmg, dir) {
+function hurt(dmg, dir, hex) {
   const p = player();
   if (G.guard > 0 && !G.end && p.hp > 0) {
     G.guard = 0;
@@ -956,7 +1107,8 @@ function hurt(dmg, dir) {
     if (hasMark('drainHit')) p.energy = max(0, p.energy - 8);
     if (hasMark('thorns')) for (const e of G.enemies) if (abs(e.x - p.x) < 115) hit(e, 1.5, sign(e.x - p.x));
     G.wounds = (G.wounds || 0) + 1;
-    if (G.wounds % 2 === 0) rewardMark(true);
+    if (hex) grantMark(hex);
+    else if (G.wounds % 2 === 0) rewardMark(true);
   }
   p.hurt = 0.18;
   p.immune = 0.82 + 0.4 * hasMark('grace') - 0.15 * hasMark('fragile');
@@ -1188,6 +1340,8 @@ function enemyStep(e, dt) {
     d = abs(dx),
     king = e.type === 'boss',
     bat = e.type === 'bat';
+  const beast = beasts[e.type];
+  if (e.barrier > 0) e.barrier -= dt;
   if (!king && d > W * 0.75) return;
   e.mark = max(0, (e.mark || 0) - dt);
   const stats = ENEMIES[e.type],
@@ -1204,7 +1358,8 @@ function enemyStep(e, dt) {
   if (e.state === 'wait' || e.state === 'run') {
     e.dir = sign(dx) || e.dir;
     if (bat) e.y = -38 + sin(G.age * 4 + e.id) * 6;
-    if (!king && d > (e.type === 'mage' ? 218 : 157)) {
+    if (beast?.fly) e.y = -30 + sin(G.age * 5 + e.id) * 5;
+    if (!king && d > (beast ? max(160, stats[4] + 18) : e.type === 'mage' ? 218 : 157)) {
       e.state = 'wait';
       return;
     }
@@ -1221,7 +1376,7 @@ function enemyStep(e, dt) {
       e.ay = e.y;
       e.tx = p.x;
       e.ty = p.y - 12;
-      if (king || e.type === 'oni') Sound.fx('warning');
+      if (king || e.type === 'oni' || e.type === 'scorpion' || e.type === 'boar') Sound.fx('warning');
       startEnemyMove(e, 'windup', stats[5] * (rage ? 0.72 : 1));
     } else if (d > stats[4] * 0.54) {
       e.state = 'run';
@@ -1229,12 +1384,13 @@ function enemyStep(e, dt) {
     } else e.state = 'wait';
   } else if (e.state === 'windup') {
     if (e.t <= 0) {
-      const dur = { slime: 0.38, bat: 0.37, oni: 0.33, mage: 0.25, slam: 0.34, rush: 0.42, rain: 0.45 }[
-        e.move
-      ];
+      const dur =
+        beast?.duration ??
+        { slime: 0.38, bat: 0.37, oni: 0.33, mage: 0.25, slam: 0.34, rush: 0.42, rain: 0.45 }[e.move];
       startEnemyMove(e, 'attack', dur);
       e.ax = e.x;
       e.ay = e.y;
+      if (beast) beastCast(e);
       if (e.move === 'mage' || e.move === 'rain') {
         const angle = Math.atan2(e.ty - (e.y - e.h * 0.66), e.tx - e.x);
         const n = king ? (rage ? 3 : 2) : 0;
@@ -1264,7 +1420,18 @@ function enemyStep(e, dt) {
     const f = clamp(1 - e.t / e.time, 0, 1);
     let r = 21,
       h = e.h * 0.5 + 14;
-    if (e.move === 'slime') {
+    if (e.move === 'boar') {
+      e.x = e.ax + e.dir * 178 * f;
+      r = 24;
+      h = 26;
+      if (floor(e.t * 120) % 6 === 0) dust(e.x - e.dir * 18, 0);
+    } else if (e.move === 'scorpion') {
+      r = 19;
+      h = 38;
+    } else if (e.move === 'shell') {
+      r = 78;
+      h = 26;
+    } else if (e.move === 'slime') {
       e.x = e.ax + e.dir * 68 * f;
       e.y = -sin(PI * f) * 25;
     } else if (bat) {
@@ -1295,10 +1462,11 @@ function enemyStep(e, dt) {
       r = 85;
       h = 39;
     } else r = 0;
-    const ex = e.x + (e.move === 'oni' ? e.dir * 15 : 0);
-    if (abs(p.x - ex) < r && abs(p.y - 17 - e.y + e.h * 0.5) < h) hurt(e.power, sign(p.x - ex) || e.dir);
+    const ex = e.move === 'scorpion' ? e.tx : e.x + (e.move === 'oni' ? e.dir * 15 : 0);
+    if (abs(p.x - ex) < r && abs(p.y - 17 - e.y + e.h * 0.5) < h)
+      hurt(e.power, sign(p.x - ex) || e.dir, beast?.hex);
     if (e.t <= 0) {
-      if (!bat) e.y = 0;
+      if (!bat && !beast?.fly) e.y = 0;
       startEnemyMove(e, 'recover', king ? (rage ? 0.32 : 0.57) : 0.58);
     }
   } else if (e.t <= 0) {
@@ -1324,6 +1492,17 @@ function bulletStep(q, dt) {
     }
   }
   const speed = q.kind === 'dark' ? 1 - 0.3 * hasMark('gale') + 0.2 * hasMark('rush') : 1;
+  if (q.species) {
+    const delta = dt * speed;
+    if (q.track > 0) {
+      q.track -= delta;
+      const a = Math.atan2(G.p.y - 17 - q.y, G.p.x - q.x);
+      q.vx += (cos(a) * 123 - q.vx) * delta * 5;
+      q.vy += (sin(a) * 123 - q.vy) * delta * 5;
+    }
+    if (q.gravity) q.vy += q.gravity * delta;
+    if (q.accel) q.vx += q.accel * delta;
+  }
   q.x += q.vx * dt * speed;
   q.y += q.vy * dt * speed;
   if (q.kind === 'wave') {
@@ -1337,7 +1516,7 @@ function bulletStep(q, dt) {
   if (q.kind === 'dark') {
     const p = player();
     if (abs(p.x - q.x) < 14 && abs(p.y - 17 - q.y) < 21) {
-      hurt(q.dmg, sign(q.vx));
+      hurt(q.dmg, sign(q.vx) || sign(p.x - q.x) || 1, beasts[q.species]?.hex);
       q.life = 0;
     }
     if (q.y >= 0) {

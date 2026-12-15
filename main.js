@@ -349,7 +349,8 @@ function acknowledge(k, cmd) {
   });
   panel.querySelector('h2').textContent = '已习得 · ' + abilities[k][0];
   panel.querySelector('p').textContent = '技能等级 ' + skill(k) + '　/　' + abilities[k][3];
-  panel.querySelector('.row').innerHTML = `<div class="learnTime" style="animation-duration:${confirming}s"></div>`;
+  panel.querySelector('.row').innerHTML =
+    `<div class="learnTime" style="animation-duration:${confirming}s"></div>`;
   save();
 }
 function tickChoice(dt) {
@@ -567,6 +568,8 @@ const foes = {
   oni: ['赤角鬼', 'axe', '近身重击'],
   mage: ['幽灯术士', 'fire', '远程飞弹'],
 };
+for (const [id, b] of Object.entries(beasts))
+  foes[id] = [b.name, 'star', b.desc + ' · ' + afflictions[b.hex][0] + ' · 首猎赠' + blessings[b.gift][0]];
 lords.forEach((name, i) => (foes['boss' + i] = [name, ['thorn', 'snow', 'sun'][i], regions[i] + ' · 首领']));
 const collections = [
   ['技能', 'skill', abilities, 4],
@@ -907,7 +910,7 @@ function show(to) {
       isLord = key.startsWith('boss'),
       ctx = el.getContext('2d');
     ctx.translate(48, 74);
-    const zoom = isLord ? 1 : key === 'slime' ? 2.6 : 1.55;
+    const zoom = isLord ? 0.9 : key === 'slime' ? 2.6 : beasts[key] ? 1.43 : 1.55;
     ctx.scale(zoom, zoom);
     Actors.enemy(ctx, isLord ? 'boss' : key, 0, 0, 1, 'idle', 0, 0, isLord ? +key.at(-1) : 0);
   }
