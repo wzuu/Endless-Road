@@ -642,8 +642,8 @@ h1 img {
 #actions {
   right: var(--right);
   bottom: max(9rem, env(safe-area-inset-bottom));
-  width: 119rem;
-  height: 92rem;
+  width: 166rem;
+  height: 141rem;
 }
 #actions button {
   position: absolute;
@@ -701,8 +701,8 @@ h1 img {
   bottom: 58rem;
 }
 #actions .cast {
-  right: 47rem;
-  bottom: 53rem;
+  right: 87rem;
+  bottom: 36rem;
   color: #8ee4f1;
   border-color: #76ccdf;
   background: radial-gradient(#379ba4cd, #174567e0);
@@ -1165,31 +1165,78 @@ h2:after {
   font: 700 10rem Arial;
 }
 
-#actions {
-  width: 143rem;
-  height: 124rem;
-}
 #arts button {
   border-color: currentColor;
   background: radial-gradient(ellipse at 38% 25%, var(--glint), #191329e6 83%);
 }
-#arts .storm {
-  right: 60rem;
-  bottom: 89rem;
-  color: #ebc0ff;
-  --glint: #834cbeed;
+#arts .lift {
+  right: 46rem;
+  bottom: 44rem;
+  color: #ffe099;
+  --glint: #bc632a;
 }
 #arts .guard {
-  right: 93rem;
-  bottom: 50rem;
+  right: 81rem;
+  bottom: 75rem;
   color: #8beaff;
-  --glint: #2860a2ed;
+  --glint: #2860a2;
+}
+#arts .storm {
+  right: 39rem;
+  bottom: 91rem;
+  color: #ebc0ff;
+  --glint: #834cbe;
 }
 #arts .mend {
-  right: 106rem;
-  bottom: 3rem;
+  right: 111rem;
+  bottom: 0;
   color: #9affbf;
-  --glint: #188460ed;
+  --glint: #188460;
+}
+#arts .bladeArc {
+  right: 0;
+  bottom: 103rem;
+  color: #abfff6;
+  --glint: #278590;
+}
+#arts .pull {
+  right: 122rem;
+  bottom: 76rem;
+  color: #f5affe;
+  --glint: #80387f;
+}
+#arts .glaze {
+  right: 129rem;
+  bottom: 36rem;
+  color: #caeeff;
+  --glint: #497fcd;
+}
+#actions kbd {
+  display: none;
+}
+.keyboard #actions kbd {
+  display: block;
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  translate: -50% 0;
+  border-radius: 2rem;
+  padding: 0 3rem;
+  color: #fff4d8;
+  background: #100e21ec;
+  font:
+    700 8rem/10rem Arial,
+    sans-serif;
+}
+.keyboard #actions svg {
+  translate: 0 -3rem;
+}
+#play.keyboard #actions .attack kbd {
+  bottom: 2rem;
+}
+#actions {
+  transform-origin: bottom right;
+  scale: var(--pad, 1);
 }
 #arts b {
   position: absolute;
@@ -1204,7 +1251,7 @@ h2:after {
   position: absolute;
   bottom: max(7rem, env(safe-area-inset-bottom));
   left: calc(50% - 25rem);
-  transform: translateX(-50%);
+  transform: translateX(-50%) scale(var(--pad, 1));
   z-index: 2;
   min-height: 28rem;
   min-width: 45rem;
@@ -1324,16 +1371,13 @@ h2:after {
   font-size: 8rem;
   letter-spacing: 0.3rem;
 }
-.panel.market,
-.panel.manuals {
+.panel.market {
   width: 322rem;
 }
 .market .line {
   height: 30rem;
 }
-.manuals .line {
-  height: 40rem;
-}
+
 .market i,
 .manuals i {
   color: #ffdc91;
@@ -1346,7 +1390,7 @@ h2:after {
   width: 126rem;
   padding: 0;
   border-color: var(--tone);
-  animation: reveal 0.5s both;
+  animation: reveal 0.45s both;
   box-shadow:
     0 0 0 2rem #25162a,
     0 0 0 3rem #ffde93,
@@ -1395,6 +1439,15 @@ h2:after {
   background: repeating-conic-gradient(var(--tone) 0deg 2deg, transparent 4deg 15deg);
   mask-image: radial-gradient(black 29%, transparent 68%);
   animation: rays 0.5s ease-out both;
+}
+.panel.level.confirmed.leaving {
+  animation: learnOut 0.18s forwards;
+}
+@keyframes learnOut {
+  to {
+    opacity: 0;
+    translate: 0 -6rem;
+  }
 }
 @keyframes reveal {
   0% {
@@ -1779,4 +1832,70 @@ h2:after {
 }
 #shareURL {
   -webkit-user-select: text;
+}
+
+.panel.bindings,
+.panel.manuals {
+  width: 374rem;
+  padding: 13rem 15rem;
+}
+.bindings .row {
+  margin-top: 7rem;
+  gap: 5rem;
+}
+.bindings .sub {
+  padding: 0 9rem;
+}
+.keyGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4rem;
+  margin: 9rem 0;
+}
+.keyCell {
+  height: 25rem;
+  justify-content: space-between;
+  background: #181426;
+  border: 1rem solid #52445d;
+  padding: 0 6rem;
+  color: #f4dfce;
+  font-size: 9rem;
+}
+.keyCell kbd {
+  font:
+    bold 10rem Arial,
+    sans-serif;
+  color: #ffe6aa;
+  background: #403047;
+  border: 1rem solid #af8058;
+  box-shadow: 0 1rem #8e5743;
+  min-width: 19rem;
+  line-height: 15rem;
+  padding: 0 2rem;
+  border-radius: 2rem;
+}
+.keyCell.listening {
+  background: #613d23;
+  border-color: #ffc069;
+}
+.keyCell.listening kbd {
+  background: #ffd07a;
+  color: #301524;
+}
+.manuals .sealGrid > div {
+  height: 37rem;
+  padding: 3rem 4rem;
+}
+.manuals .sealGrid small {
+  white-space: normal;
+  line-height: 1.22;
+}
+.manuals .sealGrid svg {
+  color: #8adfff;
+}
+.manuals .row {
+  margin-top: 8rem;
+}
+.settings .row {
+  margin-top: 7rem;
 }

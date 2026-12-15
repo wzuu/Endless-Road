@@ -39,6 +39,7 @@ function resize() {
   sky.height = H;
   B = round(H * 0.765);
   stage.style.setProperty('--fit', min(1, H / 262));
+  stage.style.setProperty('--pad', min(1, W / 463, H / 245));
   stage.style.setProperty('--title', min(213, H * 0.812) + 'rem');
   skyKey = '';
   c.imageSmoothingEnabled = false;

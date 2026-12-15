@@ -265,6 +265,30 @@
     c.fillStyle = fade;
     c.fillRect(0, above + 15, span, depth - 15);
 
+    // Separate the flower bed and bridge lip to make room for a walkable stone deck.
+    const deck = document.createElement('canvas');
+    deck.width = span;
+    deck.height = stone.height + 24;
+    const road = deck.getContext('2d');
+    road.drawImage(stone, 0, 0, span, above, 0, 0, span, above);
+    road.drawImage(stone, 0, above, span, depth, 0, above + 24, span, depth);
+    for (let row = 0; row < 4; row++) {
+      for (let x = -roll(1, 32); x < span; ) {
+        const w = roll(20, 46),
+          y = above + row * 6;
+        road.fillStyle = colors[2];
+        road.fillRect(x, y, w, 6);
+        road.fillStyle = colors[roll(4, 6)];
+        road.fillRect(x + 1, y, w - 1, 5);
+        road.fillStyle = colors[8];
+        road.fillRect(x + 2, y, roll(3, w - 3), 1);
+        for (let i = 0; i < 5; i++) {
+          road.fillStyle = colors[roll(3, 7)];
+          road.fillRect(x + roll(1, w - 4), y + roll(1, 4), roll(1, 3), 1);
+        }
+        x += w;
+      }
+    }
     // Low foreground silhouettes, moving faster than the road.
     pixels.fill(0);
     for (let pass = 0; pass < 2; pass++) {
@@ -306,7 +330,7 @@
     g.fillRect(0, 0, 15, 15);
     g.fillStyle = colors[19];
     g.fillRect(7, 7, 1, 1);
-    return { stone, plants: bake(front, above - front + 1), glow, bottom: colors[0] };
+    return { stone: deck, plants: bake(front, above - front + 1), glow, bottom: colors[0] };
   }
 
   function draw(ctx, width, height, groundY, cameraX, t, biome = 0) {
@@ -318,7 +342,7 @@
       ctx.fillStyle = bottom;
       ctx.fillRect(0, floorY + depth, width, height - floorY - depth);
     }
-    for (let x = start(round(cameraX)); x < width; x += span) ctx.drawImage(stone, x, floorY - above);
+    for (let x = start(round(cameraX)); x < width; x += span) ctx.drawImage(stone, x, floorY - above - 12);
     for (let x = start(near); x < width; x += span) ctx.drawImage(plants, x, height - front);
     const alpha = ctx.globalAlpha;
     for (let i = floor((near - 50) / 84); i * 84 < near + width + 50; i++) {

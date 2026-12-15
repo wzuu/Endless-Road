@@ -39,11 +39,11 @@
         <b></b>
         <button data-cmd="help"><i data-icon="pad"></i>操作指南</button>
       </nav>
-      <footer><span id="version">v6.2.0</span><a href="https://github.com/wzuu/Endless-Road" target="_blank" rel="noopener noreferrer">开源地址　github.com/wzuu/Endless-Road ↗</a></footer>
+      <footer><span id="version">v6.3.0</span><a href="https://github.com/wzuu/Endless-Road" target="_blank" rel="noopener noreferrer">开源地址　github.com/wzuu/Endless-Road ↗</a></footer>
     </section>
     <section id="play" hidden>
       <div id="stats">
-        <div class="portrait"><canvas id="fox" width="32" height="32"></canvas></div>
+        <button class="portrait" data-cmd="profile" aria-label="查看角色属性"><canvas id="fox" width="32" height="32"></canvas></button>
         <div class="bars">
           <div class="bar hp"><div></div><strong></strong></div>
           <div class="bar energy"><div></div></div>
@@ -61,7 +61,6 @@
       <div id="finisher" hidden><b></b><strong></strong></div>
       <div class="quick">
         <button id="auto" data-cmd="auto"><i data-icon="go"></i><span>自动战斗</span></button>
-        <button data-cmd="profile"><i data-icon="scroll"></i>属性</button>
       </div>
       <div id="feed"></div><div id="streak"></div>
       <div id="hint"></div>
@@ -87,6 +86,7 @@
   <script src="game.js"></script>
   <script src="visions.js"></script>
   <script src="view.js"></script>
+  <script src="controls.js"></script>
   <script src="main.js"></script>
 </body>
 </html>

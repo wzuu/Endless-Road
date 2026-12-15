@@ -283,6 +283,15 @@ function enemyView(e) {
       Actors.enemy(ctx, type, 0, 0, e.dir, pose, progress, G.age, region()),
     );
   Actors.enemy(c, type, x, y, e.dir, pose, progress, G.age, region());
+  if (e.frost > 0) {
+    for (let i = -2; i <= 2; i++) {
+      const u = x + i * 7,
+        h = 18 + 7 * (2 - abs(i));
+      line(u, -3, u + i * 2, -h, '#65e5ffac', 5);
+      line(u, -2, u + i * 2, -h, '#ddffff', 1);
+    }
+    star(x, y - e.h - 5, 5, '#cfffff');
+  }
   if (e.barrier > 0) arc(x, y - h * 0.5, h * 0.64 + 4, 0, PI * 2, '#ffdb59', 2);
   if (type === 'shell' && state !== 'recover') {
     const a = e.dir === 1 ? 0 : PI;
@@ -326,11 +335,14 @@ function heroView(p) {
   } else if (p.cast) {
     pose = 'cast';
     phase = 1 - p.cast / 0.58;
+  } else if (p.lift > 0) {
+    pose = 'attack3';
+    phase = 1 - p.lift / 0.26;
   } else if (p.atk) {
     pose = 'attack' + p.combo;
     phase = 1 - p.atk / p.duration;
   } else if (p.y < 0) pose = p.vy > 0 ? 'fall' : 'jump';
-  else if (abs(p.vx) > 9) pose = 'run';
+  else if (abs(p.vx) > 9 || p.sideStep) pose = 'run';
   const x = round(p.x),
     y = round(p.y);
   shadow(x, 1, 18 + y * 0.065);
@@ -449,6 +461,14 @@ function effectView(a) {
     case 'text':
       textAt(a.text, 0, -sin(f * PI) * 7, a.size * (1 + max(0, 0.28 - f * 2)), color);
       break;
+    case 'lift': {
+      c.scale(dir, 1);
+      const turn = f * 1.35;
+      for (let j = 0; j < 3; j++)
+        arc(6, -26, 45 - j * 4, -turn - 0.72, 0.84 - turn, j === 1 ? '#fffbd8' : color, j === 1 ? 3 : 5);
+      star(6 + 45 * cos(turn + 0.72), -26 - 45 * sin(turn + 0.72), 6, '#fff6b8');
+      break;
+    }
     case 'slash':
       c.scale(dir, a.combo === 2 ? -1 : 1);
       c.scale(1, a.combo === 3 ? 0.49 : 0.72);
@@ -491,9 +511,17 @@ function renderRun() {
         rect(gate + 4 * sin(i + G.age * 4), -mod(i * 17 + G.age * 41, 90), 2, 3, '#ff9b61');
     }
   }
-  G.enemies.forEach(enemyView);
-  G.bullets.forEach(bulletView);
-  if (!G.cut) heroView(p);
+  function drawAtDepth(actor, draw) {
+    c.save();
+    c.translate(0, round(actor.depth || 0));
+    draw(actor);
+    c.restore();
+  }
+  const layer = p.depth || 0;
+  for (const e of G.enemies) if ((e.depth || 0) <= layer) drawAtDepth(e, enemyView);
+  if (!G.cut) drawAtDepth(p, heroView);
+  for (const e of G.enemies) if ((e.depth || 0) > layer) drawAtDepth(e, enemyView);
+  for (const q of G.bullets) drawAtDepth(q, bulletView);
   if (!G.cut) for (const a of effects) effectView(a);
   c.restore();
   wind(b, G.age, cam, false);

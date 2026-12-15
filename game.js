@@ -211,7 +211,18 @@ function beastCast(e) {
     y = e.y - e.h * 0.66;
   const aim = Math.atan2(e.ty - y, e.tx - e.x);
   function orb(x, y, vx, vy, extra = {}) {
-    G.bullets.push({ x, y, vx, vy, kind: 'dark', species: e.type, life: 2.6, dmg: e.power, ...extra });
+    G.bullets.push({
+      x,
+      y,
+      vx,
+      vy,
+      depth: e.depth,
+      kind: 'dark',
+      species: e.type,
+      life: 2.6,
+      dmg: e.power,
+      ...extra,
+    });
   }
   burst(e.x, y, b.color, 9);
   Sound.fx(e.type === 'drum' || e.type === 'shell' ? 'hit' : 'slash2');
@@ -264,7 +275,7 @@ let G = null,
   shake = 0,
   freeze = 0,
   flash = 0;
-const input = { x: 0, attack: false, jump: 0, dash: 0, cast: 0, strike: 0 };
+const input = { x: 0, depth: 0, attack: false, jump: 0, dash: 0, cast: 0, strike: 0 };
 // Stable keys are also used in saved runs. Durations use simulation time.
 const blessings = {
   blade: ['赤锋', 'sword', 26, '所有伤害提高 15%'],
@@ -489,14 +500,36 @@ function pilot() {
   if (p.hp < p.max * 0.62) useArt('mend');
   if (nearest < 125 && (king || nearby > 1)) useArt('storm');
   if (danger && !p.immune && !G.guard && useArt('guard')) cmd.dash = cmd.jump = 0;
+  // Use crowd control on the road. Save the original boss rotation and pacing.
+  if (!king && !cmd.cast && !cmd.dash && !p.cast && !p.dash && !p.hurt) {
+    if (danger && nearest < 95 && !G.guard && !G.cool.glaze) useArt('glaze');
+    else if (nearby >= 2 && nearest > 52 && !G.cool.pull) useArt('pull');
+    else if (
+      nearest < 51 &&
+      !G.cool.lift &&
+      G.enemies.some((e) => e.hp > 0 && (e.x - p.x) * p.dir >= 0 && abs(e.x - p.x) < 51)
+    )
+      useArt('lift');
+    else if (
+      nearest > 85 &&
+      nearest < 158 &&
+      !G.cool.bladeArc &&
+      G.enemies.some((e) => e.hp > 0 && (e.x - p.x) * p.dir > 0 && abs(e.x - p.x) < 158)
+    )
+      useArt('bladeArc');
+  }
   cmd.attack = nearest < reach() + 20;
   return cmd;
 }
 
 const arts = {
-  storm: ['天雷', 'bolt', 12, '范围雷击，命中后 5 秒内增伤 30%', 'U'],
-  guard: ['镜返', 'shield', 9, '格挡 2 秒，首次受击反击并回复 20 灵力', 'O'],
-  mend: ['回春', 'plus', 25, '回复 32% 体力，净化减益与附近飞弹', 'H'],
+  lift: ['上挑', 'lift', 2.4, '挑空身前小怪，可接普攻追击'],
+  bladeArc: ['月弧斩', 'moon', 5, '向前挥出穿透剑气'],
+  pull: ['引星诀', 'ring', 11, '牵引周围小怪，打断蓄力'],
+  glaze: ['霜华阵', 'snow', 16, '冻结近敌 1.8 秒，首领改为易伤 3 秒'],
+  storm: ['天雷', 'bolt', 12, '范围雷击，命中后 5 秒内增伤 30%'],
+  guard: ['镜返', 'shield', 9, '格挡 2 秒，首次受击反击并回复 20 灵力'],
+  mend: ['回春', 'plus', 25, '回复 32% 体力，净化减益与附近飞弹'],
 };
 // Each school contains eight purchasable marks. Paid marks share the normal cap.
 const stalls = [
@@ -581,7 +614,68 @@ function useArt(key) {
   const p = G.p;
   if (!arts[key] || G.cool[key] > 0 || G.end || G.fallen) return false;
   const targets = G.enemies.filter((e) => e.hp > 0 && abs(e.x - p.x) < W * 0.65);
-  if (key === 'storm') {
+  if (key === 'bladeArc') {
+    G.bullets.push({
+      kind: 'wave',
+      depth: p.depth,
+      x: p.x,
+      y: p.y - 20,
+      vx: 355 * p.dir,
+      vy: 0,
+      life: 1.04,
+      dmg: 2.6,
+      ids: [],
+    });
+    fx('slash', p.x, p.y - 18, 0.21, '#b3fff8', { dir: p.dir, r: 57, combo: 2 });
+    Sound.fx('slash2');
+  } else if (key === 'lift') {
+    const dir = sign(input.x) || p.dir;
+    p.dir = dir;
+    p.lift = 0.26;
+    fx('lift', p.x, p.y - 14, 0.27, '#ffb44d', { dir });
+    Sound.fx('slash3');
+    for (const e of targets) {
+      const dx = (e.x - p.x) * dir;
+      if (dx < -14 || dx > 64 || abs(e.y - p.y) > 65 || !withinLane(e, 16)) continue;
+      hit(e, 1.8, dir);
+      if (e.type !== 'boss' && e.hp > 0) {
+        e.air = 0.65;
+        e.airBase = e.type === 'bat' || beasts[e.type]?.fly ? -29 : 0;
+        e.stun = 0;
+        e.push = 0;
+        startEnemyMove(e, 'recover', 0.25);
+      }
+    }
+  } else if (key === 'pull' || key === 'glaze') {
+    const ice = key === 'glaze',
+      r = ice ? 104 : 157;
+    const near = targets.filter((e) => abs(e.x - p.x) <= r);
+    if (!near.length) {
+      hint('范围内没有敌人', 0.8);
+      return false;
+    }
+    if (ice) fx('ring', p.x, -12, 0.42, '#94faff', { r });
+    else fx('form', p.x, -12, 0.4, '#da9aff', { k: 'vortex', n: 0, r });
+    Sound.fx(ice ? 'gem' : 'cast');
+    for (const e of near) {
+      const side = sign(e.x - p.x) || p.dir;
+      hit(e, ice ? 2.2 : 1.4, side);
+      if (e.type === 'boss') {
+        if (ice) e.mark = max(e.mark || 0, 3);
+      } else if (e.hp > 0) {
+        if (ice) {
+          e.frost = 1.8;
+        } else {
+          e.pullTo = p.x + side * 28;
+          e.pullTime = 0.28;
+          e.stun = 0;
+          e.push = 0;
+          if (!e.air) e.y = e.type === 'bat' || beasts[e.type]?.fly ? -29 : 0;
+          startEnemyMove(e, 'recover', 0.46);
+        }
+      }
+    }
+  } else if (key === 'storm') {
     if (!targets.length) return false;
     for (const e of targets) {
       fx('bolt', e.x, e.y - 16, 0.46, '#b49aff');
@@ -708,6 +802,7 @@ function newRun() {
     p: {
       x: 100,
       y: 0,
+      depth: 0,
       vx: 0,
       vy: 0,
       dir: 1,
@@ -767,6 +862,7 @@ function spawn(type, x) {
     id: ++G.serial,
     type,
     x,
+    depth: 0,
     y: type === 'bat' ? -42 : beasts[type]?.fly ? -29 : 0,
     h: type === 'boss' ? [65, 74, 82][region()] : h,
     dir: -1,
@@ -862,6 +958,7 @@ function hint(text, time = 2) {
   G.hintTime = time;
 }
 function fx(type, x, y, life, color, attrs = {}) {
+  if (type === 'slash' || type === 'lift' || type === 'ghost') y += G.p.depth || 0;
   effects.push({ type, x, y, life, total: life, color, ...attrs });
 }
 function float(text, x, y, color = '#fff0ad', size = 10) {
@@ -1189,6 +1286,8 @@ function reviveHere() {
   fx('ring', p.x, p.y - 20, 0.6, '#ffe480', { r: 220 });
   save();
 }
+// Ground depth stays independent of jump height. Enemies commit to a lane on windup.
+const withinLane = (e, radius) => abs((G.p.depth || 0) - (e.depth || 0)) <= radius;
 function swing() {
   const p = player(),
     r = reach() + (p.combo === 3 ? 8 : 0);
@@ -1196,7 +1295,12 @@ function swing() {
   for (const e of G.enemies) {
     const dx = (e.x - p.x) * p.dir,
       dy = e.y - e.h * 0.5 - p.y + 18;
-    if (dx >= -19 && dx <= r + e.h * 0.33 && abs(dy) < 27 + e.h * 0.5 + skill('reach') * 3)
+    if (
+      withinLane(e, 16) &&
+      dx >= -19 &&
+      dx <= r + e.h * 0.33 &&
+      abs(dy) < 27 + e.h * 0.5 + skill('reach') * 3
+    )
       hit(e, p.combo === 3 ? 1.72 * (1 + 0.35 * hasMark('third')) : p.combo === 2 ? 1.15 : 1, p.dir, true);
   }
   if (p.combo === 3 && skill('wave')) {
@@ -1206,6 +1310,7 @@ function swing() {
       vx: 320 * p.dir,
       vy: 0,
       kind: 'wave',
+      depth: p.depth,
       life: 0.87,
       dmg: skill('wave') * 1.25,
       ids: [],
@@ -1216,6 +1321,12 @@ function heroStep(dt, controls) {
   const p = player(),
     x = controls.x;
   for (const k of ['hurt', 'immune', 'chain', 'cd', 'ice']) p[k] = max(0, p[k] - dt);
+  const depth = G.auto ? -sign(p.depth || 0) : controls.depth || 0;
+  p.lift = max(0, (p.lift || 0) - dt);
+  const oldDepth = p.depth || 0;
+  p.depth = clamp(oldDepth + depth * 61 * dt, -12, 12);
+  if (G.auto && abs(p.depth) < 0.6) p.depth = 0;
+  p.sideStep = abs(p.depth - oldDepth) > 0.01;
   if (skill('aura')) addEnergy(skill('aura') * 3 * dt);
   if (skill('ice') && !p.ice) {
     const target = G.enemies
@@ -1289,6 +1400,7 @@ function heroStep(dt, controls) {
         G.enemies.some(
           (e) =>
             e.hp > 0 &&
+            withinLane(e, 11) &&
             abs(e.y - p.y) < 52 &&
             (e.x - p.x) * sign(speed) > 0 &&
             (e.x - p.x) * sign(speed) < 32,
@@ -1357,6 +1469,7 @@ function shoot(e, angle, speed) {
     vx: cos(angle) * speed,
     vy: sin(angle) * speed,
     kind: 'dark',
+    depth: e.depth,
     life: 2.55,
     dmg: lordPower(e),
   });
@@ -1379,6 +1492,21 @@ function enemyStep(e, dt) {
   const stats = ENEMIES[e.type],
     rage = king && e.phase === 3;
   e.flash = max(0, e.flash - dt);
+  if (e.frost > 0) {
+    e.frost = max(0, e.frost - dt);
+    return;
+  }
+  if (e.pullTime > 0) {
+    e.x += (e.pullTo - e.x) * min(1, dt / e.pullTime);
+    e.depth = p.depth || 0;
+    e.pullTime -= dt;
+  }
+  if (e.air > 0) {
+    e.air = max(0, e.air - dt);
+    const f = 1 - e.air / 0.65;
+    e.y = e.airBase - 144 * f * (1 - f);
+    return;
+  }
   e.x += e.push * dt;
   e.push *= 0.86;
   if (e.stun > 0) {
@@ -1395,7 +1523,9 @@ function enemyStep(e, dt) {
       e.state = 'wait';
       return;
     }
-    if (e.cd <= 0 && (d < stats[4] || king)) {
+    const lane = e.depth || 0;
+    e.depth = lane + clamp((p.depth || 0) - lane, -dt * 36, dt * 36);
+    if (e.cd <= 0 && (d < stats[4] || king) && withinLane(e, 5)) {
       const cycle = [
         ['slam', 'rush', 'rain', 'rush'],
         ['rain', 'rush', 'rain', 'slam'],
@@ -1495,7 +1625,11 @@ function enemyStep(e, dt) {
       h = 39;
     } else r = 0;
     const ex = e.move === 'scorpion' ? e.tx : e.x + (e.move === 'oni' ? e.dir * 15 : 0);
-    if (abs(p.x - ex) < r && abs(p.y - 17 - e.y + e.h * 0.5) < h)
+    if (
+      (['slam', 'shell', 'scorpion'].includes(e.move) || withinLane(e, king ? 15 : 10)) &&
+      abs(p.x - ex) < r &&
+      abs(p.y - 17 - e.y + e.h * 0.5) < h
+    )
       hurt(lordPower(e), sign(p.x - ex) || e.dir, beast?.hex);
     if (e.t <= 0) {
       if (!bat && !beast?.fly) e.y = 0;
@@ -1531,6 +1665,7 @@ function bulletStep(q, dt) {
     const delta = dt * speed;
     if (q.track > 0) {
       q.track -= delta;
+      q.depth = (q.depth || 0) + clamp((G.p.depth || 0) - (q.depth || 0), -delta * 30, delta * 30);
       const a = Math.atan2(G.p.y - 17 - q.y, G.p.x - q.x);
       q.vx += (cos(a) * 123 - q.vx) * delta * 5;
       q.vy += (sin(a) * 123 - q.vy) * delta * 5;
@@ -1550,7 +1685,8 @@ function bulletStep(q, dt) {
   }
   if (q.kind === 'dark') {
     const p = player();
-    if (abs(p.x - q.x) < 14 && abs(p.y - 17 - q.y) < 21) {
+    const narrow = q.species === 'wheel' || q.species === 'raven' || q.species === 'moth';
+    if ((!narrow || withinLane(q, 11)) && abs(p.x - q.x) < 14 && abs(p.y - 17 - q.y) < 21) {
       hurt(q.dmg, sign(q.vx) || sign(p.x - q.x) || 1, beasts[q.species]?.hex);
       q.life = 0;
     }
@@ -1596,6 +1732,7 @@ function nextStage() {
   effects = [];
   shake = flash = 0;
   const p = player();
+  p.depth = p.lift = 0;
   p.x = G.stage * L + 100;
   p.vx = p.vy = p.y = p.jumps = p.dash = p.atk = p.hurt = p.cast = p.cd = 0;
   p.dir = 1;
@@ -1635,13 +1772,13 @@ function instructions() {
   if (G.stage || G.arena || G.hintTime > 0 || meta.runs > 1) return;
   const keyboard = !touchMode;
   if (G.guide === 0) {
-    hint(keyboard ? 'A / D 移动　·　按住 J 连斩' : '左侧摇杆移动　·　按住刀键连斩', 3.3);
+    hint(keyboard ? '方向键移动　·　按住普攻连斩' : '左侧摇杆移动　·　按住刀键连斩', 3.3);
     G.guide++;
   } else if (G.guide === 1 && p.x > 445) {
-    hint(keyboard ? '连按空格二段跳　·　收集空中御符' : '连按跳跃键二段跳　·　收集空中御符', 3.5);
+    hint(keyboard ? '连按跳跃二段跳　·　收集空中御符' : '连按跳跃键二段跳　·　收集空中御符', 3.5);
     G.guide++;
   } else if (G.guide === 2 && p.energy >= 100) {
-    hint(keyboard ? '灵力已满　·　按 I 释放狐火' : '灵力已满　·　点击蓝色狐火', 3);
+    hint(keyboard ? '灵力已满　·　释放狐火绝技' : '灵力已满　·　点击蓝色狐火', 3);
     G.guide++;
   }
 }

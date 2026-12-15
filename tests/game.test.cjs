@@ -468,3 +468,80 @@ test('Ultimate recap counts actual damage across targets without overkill', () =
   `),
   );
 });
+
+test('Moving across the road sidesteps a committed melee attack without jumping', () => {
+  const run = game();
+  assert.ok(
+    run(`
+   G.enemies=[];G.p.immune=0;const foe=spawn('oni',G.p.x+32);foe.cd=0;
+   advance(1);input.depth=-1;advance(85);
+   foe.state==='attack'&&G.p.depth===-12&&G.p.y===0&&!G.p.jumps&&G.p.hp===100
+ `),
+  );
+  assert.ok(run('G.enemies=[];input.depth=1;advance(60);G.p.depth===12&&!G.p.jumps'));
+});
+test('Uppercut launches a normal enemy and a held attack follows up', () => {
+  const run = game();
+  assert.ok(
+    run(`
+   G.enemies=[];const e=spawn('oni',G.p.x+32);e.hp=e.max=2000;
+   useArt('lift')&&!useArt('lift')&&e.air>0
+ `),
+  );
+  assert.ok(run('input.attack=true;advance(36);e.y<-30&&G.hits>0'));
+  assert.ok(run('advance(100);G.hits>=3&&!e.air&&e.y===0'));
+});
+test('Pull, frost and piercing wave have independent cooldowns and persist mid-combo', () => {
+  const run = game();
+  assert.ok(
+    run(`
+   G.enemies=[];let foe=spawn('oni',G.p.x+120);foe.hp=foe.max=5000;
+   startEnemyMove(foe,'windup',.1);
+   useArt('pull')&&foe.state==='recover'
+ `),
+  );
+  assert.ok(run('advance(40);abs(foe.x-G.p.x)<35&&useArt("glaze")&&useArt("bladeArc")'));
+  assert.ok(
+    run(`
+   G=JSON.parse(JSON.stringify(G));prepareBattle();
+   foe=G.enemies[0];const old=foe.hp, x=foe.x;
+   advance(50);foe.frost>1&&foe.hp<old&&foe.x===x&&!useArt('glaze')&&G.cool.pull>0
+ `),
+  );
+});
+test('Boss cannot be displaced, frozen or launched', () => {
+  const run = game();
+  assert.ok(
+    run(`
+   G.p.x=GATE;beginArena(GATE);const e=boss();e.x=G.p.x+30;
+   useArt('lift')&&useArt('glaze')&&useArt('pull')&&!e.air&&!e.frost&&!e.pullTime&&e.mark===3
+ `),
+  );
+});
+test('Keyboard defaults are unique and remapping a used key swaps bindings across reloads', () => {
+  const code = fs.readFileSync(path.resolve(__dirname, '../controls.js'), 'utf8');
+  const env = vm.createContext({});
+  vm.runInContext(
+    code +
+      `
+   let keymap=loadBindings();const meta={};function toast(){}function show(){}function save(){}
+   refreshKeys=()=>{};
+ `,
+    env,
+  );
+  const run = (js) => vm.runInContext(js, env);
+  assert.ok(run('new Set(Object.values(keymap)).size===Object.keys(actionsById).length'));
+  assert.equal(
+    run(
+      "['lift','attack','jump','profile','dash','guard','storm','cast','bladeArc','pull','glaze','mend'].map(keyLabel).join('')",
+    ),
+    'ZXCMASDFQWER',
+  );
+  assert.ok(
+    run(
+      "captureKey='attack';assignKey('KeyZ');keymap=loadBindings(JSON.parse(JSON.stringify(meta.bindings)));keymap.attack==='KeyZ'&&keymap.lift==='KeyX'",
+    ),
+  );
+  assert.ok(run("captureKey='attack';assignKey('Escape');!captureKey&&keymap.attack==='KeyZ'"));
+  assert.ok(run("loadBindings({attack:'KeyZ'}).attack==='KeyX'"));
+});

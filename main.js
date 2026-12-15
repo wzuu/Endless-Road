@@ -35,25 +35,16 @@ const home = $('#home'),
 const stick = $('#stick'),
   nub = $('#nub'),
   stickArea = $('#stickArea');
+let keymap = loadBindings(meta.bindings);
 $('#arts').innerHTML = Object.entries(arts)
   .map(
-    ([k, [name, glyph, cd, desc, key]]) =>
-      '<button class="' +
-      k +
-      '" data-act="' +
-      k +
-      '" aria-label="' +
-      name +
-      '" title="' +
-      key +
-      ' · ' +
-      desc +
-      '">' +
-      icon(glyph) +
-      '<b></b></button>',
+    ([id, [name, glyph]]) =>
+      `<button class="${id}" data-act="${id}" aria-label="${name}">${icon(glyph)}<b></b></button>`,
   )
   .join('');
-const actButtons = [...document.querySelectorAll('#actions button,#arts button')];
+const actButtons = [...document.querySelectorAll('#actions button')];
+for (const el of actButtons) el.append(document.createElement('kbd'));
+refreshKeys();
 const keys = new Set(),
   pointers = new Map();
 let stickId = null,
@@ -340,7 +331,7 @@ let confirming = 0;
 function acknowledge(k, cmd) {
   learn(k);
   Sound.fx('learn');
-  confirming = 0.5;
+  confirming = 1.5;
   const chosen = panel.querySelector('[data-cmd="' + cmd + '"]');
   chosen.disabled = true;
   chosen.classList.remove('preferred');
@@ -355,6 +346,7 @@ function tickChoice(dt) {
     if (!document.hidden && document.hasFocus()) {
       confirming = max(0, confirming - dt);
       if (!confirming) changeMode('run');
+      else if (confirming < 0.18) panel.classList.add('leaving');
     }
     return;
   }
@@ -690,6 +682,8 @@ function feedHUD() {
 }
 
 function show(to) {
+  if (to !== quickPage) quickPage = '';
+  if (to !== 'bindings') captureKey = '';
   home.inert = Boolean(to);
   if (!to) {
     page = '';
@@ -728,27 +722,21 @@ function show(to) {
     case 'forms':
       html = formPanel();
       break;
+    case 'bindings':
+      html = bindingsPanel();
+      break;
     case 'manuals':
       html = panelTitle(
         '主动技能',
-        Object.values(arts)
-          .map(([name, glyph, cd, desc, key]) =>
-            lineRow(
-              '<div class="info"><i>' +
-                icon(glyph) +
-                '</i><div>' +
-                name +
-                ' · ' +
-                key +
-                '<small>' +
-                desc +
-                '</small></div></div>',
-              '<b>' + cd + ' 秒</b>',
-            ),
-          )
-          .join('') +
-          '<p>点击下方技能键释放，数字表示剩余冷却时间。</p>' +
-          row(btn('forms', '被动剑谱'), btn('back', '返回')),
+        '<div class="sealGrid">' +
+          Object.entries(arts)
+            .map(
+              ([id, [name, glyph, cd, desc]]) =>
+                `<div><i>${icon(glyph)}</i><div><strong>${name} · ${keyLabel(id)}</strong>　${cd} 秒<small>${desc}</small></div></div>`,
+            )
+            .join('') +
+          '</div>' +
+          row(btn('forms', '被动剑谱'), btn('bindings', '按键设置'), btn('back', '返回')),
       );
       break;
     case 'profile':
@@ -847,7 +835,9 @@ function show(to) {
           ]
             .map(([a, b]) => lineRow(a, '<b>' + b + '</b>'))
             .join('') +
-          (current ? row(btn('slots', '游戏存档'), btn('start', '继续旅程', 'primary')) : ''),
+          (current
+            ? row(btn('slots', '游戏存档'), btn(mode === 'pause' ? 'resume' : 'start', '继续旅程', 'primary'))
+            : ''),
       );
       break;
     }
@@ -866,6 +856,7 @@ function show(to) {
             })
             .join('') +
           (!$('.fullscreen').hidden ? lineRow('全屏显示', btn('full', '切换')) : '') +
+          row(btn('bindings', '按键设置', 'primary')) +
           '<p style="margin-top:9rem">' +
           (storage ? '旅程进度自动保存在当前浏览器' : '存储不可用，进度仅保留在本页') +
           '</p>',
@@ -875,17 +866,24 @@ function show(to) {
       html = panelTitle(
         '操作指南',
         [
-          ['pad', '移动', '拖动左侧摇杆　/　A、D 或方向键'],
-          ['sword', '连斩', '按住刀键连续攻击　/　J'],
-          ['jump', '二段跳', '跳起后再按一次　/　空格或 K'],
-          ['dash', '闪避', '穿过攻击可回复灵力　/　Shift 或 L'],
-          ['fire', '狐火', '蓝条蓄满后释放绝技　/　I'],
-          ['pause', '暂停', '保存、购买御守或设置　/　Esc'],
+          ['pad', '移动', '摇杆走位　/　' + ['up', 'down', 'left', 'right'].map(keyLabel).join(' ')],
+          ['sword', '连斩', '按住刀键连续攻击　/　' + keyLabel('attack')],
+          ['lift', '上挑', '挑空小怪后追击　/　' + keyLabel('lift')],
+          ['jump', '二段跳', '跳起后再按一次　/　' + keyLabel('jump')],
+          ['dash', '闪避', '穿过攻击可回复灵力　/　' + keyLabel('dash')],
+          ['fire', '狐火', '蓝条蓄满后释放绝技　/　' + keyLabel('cast')],
         ]
           .map(([glyph, title, desc]) =>
             lineRow('<i>' + icon(glyph) + title + '</i>', '<span>' + desc + '</span>'),
           )
-          .join('') + '<p>F 自动战斗，Q 查看属性。手动操作即可接管。集齐三枚御符可瞬间复生一次。</p>',
+          .join('') +
+          '<p>点击头像或按 ' +
+          keyLabel('profile') +
+          ' 查看属性　·　' +
+          keyLabel('auto') +
+          ' 自动战斗　·　' +
+          keyLabel('bindings') +
+          ' 按键设置</p>',
       );
       break;
     case 'level':
@@ -935,6 +933,14 @@ function show(to) {
   overlay.hidden = false;
 }
 function back() {
+  if (quickPage === page && page) {
+    changeMode('run');
+    return;
+  }
+  if (page === 'bindings') {
+    show('settings');
+    return;
+  }
   if (page === 'confirmSlot') {
     show('slots');
     return;
@@ -967,6 +973,14 @@ function pause() {
 }
 function command(cmd) {
   if (confirming) return;
+  if (page === 'bindings') {
+    bindingCommand(cmd);
+    return;
+  }
+  if (cmd === 'bindings') {
+    show('bindings');
+    return;
+  }
   if (cmd === 'share') {
     shareGame();
     return;
@@ -1231,7 +1245,7 @@ function hud() {
   // Keep the fight readable if someone is forced against an arena wall.
   const left = min(p.x, e?.x ?? p.x) - G.cam,
     right = max(p.x, e?.x ?? p.x) - G.cam;
-  ui.actions.classList.toggle('obscured', right > W - 145);
+  ui.actions.classList.toggle('obscured', right > W - 168);
   ui.stick.classList.toggle('obscured', left < 81);
   if (e) {
     setText(
@@ -1275,28 +1289,13 @@ function hud() {
 
 document.getElementById('seals').innerHTML = '<b></b><b></b><b></b>';
 const seals = [...document.querySelectorAll('#seals b')];
-const bindings = {
-  KeyU: 'storm',
-  KeyO: 'guard',
-  KeyH: 'mend',
-  Space: 'jump',
-  KeyK: 'jump',
-  KeyW: 'jump',
-  ArrowUp: 'jump',
-  ShiftLeft: 'dash',
-  ShiftRight: 'dash',
-  KeyL: 'dash',
-  KeyI: 'cast',
-  KeyJ: 'attack',
-};
 function updateInput() {
-  const axis =
-    Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'));
-  input.x = axis || stickInput;
-  const down = new Set([...pointers.values(), ...[...keys].map((k) => bindings[k])]);
+  const down = new Set([...pointers.values(), ...[...keys].map(actionFor)]);
+  input.x = Number(down.has('right')) - Number(down.has('left')) || stickInput;
+  input.depth = Number(down.has('down')) - Number(down.has('up')) || stickY;
   input.attack = down.has('attack');
   for (const el of actButtons) el.classList.toggle('pressed', down.has(el.dataset.act));
-  nub.style.transform = 'translate(' + round(input.x * 14) + 'rem,' + round(stickY * 14) + 'rem)';
+  nub.style.transform = 'translate(' + round(input.x * 14) + 'rem,' + round(input.depth * 14) + 'rem)';
 }
 function press(k) {
   if (G.cut) return;
@@ -1334,7 +1333,7 @@ function moveStick(e) {
     dy = y - stickOriginY,
     d = max(14, hypot(dx, dy));
   stickInput = abs(dx) < 2 ? 0 : clamp((dx / d) * 1.35, -1, 1);
-  stickY = clamp(dy / d, -1, 1);
+  stickY = abs(dy / d) < 0.26 ? 0 : clamp(dy / d, -1, 1);
   updateInput();
 }
 let stickOriginY = 0;
@@ -1384,76 +1383,12 @@ window.addEventListener(
   'pointerdown',
   (e) => {
     touchMode = e.pointerType !== 'mouse';
+    if (touchMode) play.classList.remove('keyboard');
     if (ready) Sound.start();
   },
   { capture: true },
 );
-window.addEventListener('keydown', (e) => {
-  if (!ready || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
-  touchMode = false;
-  const key = e.code;
-  Sound.start();
-  if (confirming || (G?.cut && mode === 'run' && !['Escape', 'KeyP'].includes(key))) return;
-  if (key === 'KeyV' && mode === 'run') {
-    command('marks');
-    return;
-  }
-  if (key === 'KeyB' && mode === 'run') {
-    command('market');
-    return;
-  }
-  if (key === 'KeyF' && ['run', 'camp', 'level'].includes(mode)) {
-    command('auto');
-    return;
-  }
-  if (key === 'KeyQ' && mode === 'run') {
-    command('profile');
-    return;
-  }
-  if (key === 'Escape' || key === 'KeyP') {
-    e.preventDefault();
-    if (mode === 'run') pause();
-    else if (page === 'pause') command('resume');
-    else if (
-      [
-        'shrine',
-        'settings',
-        'record',
-        'help',
-        'slots',
-        'gallery',
-        'shareLink',
-        'confirmSlot',
-        'profile',
-        'skills',
-        'market',
-        'marks',
-        'manuals',
-        'forms',
-      ].includes(page)
-    )
-      back();
-    return;
-  }
-  if (key === 'Enter' && document.activeElement?.tagName !== 'BUTTON') {
-    e.preventDefault();
-    if (mode === 'title' && !page) command('start');
-    else if (mode === 'pause' && page === 'pause') command('resume');
-    else if (mode === 'over' && page === 'over') command('again');
-  }
-  if (!confirming && mode === 'level' && /^Digit[123]$/.test(key)) {
-    const index = Number(key.slice(-1)) - 1;
-    if (G.cards[index]) command('pick' + index);
-    return;
-  }
-  if (mode !== 'run') return;
-  if (bindings[key] || ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight'].includes(key)) {
-    e.preventDefault();
-    keys.add(key);
-    press(bindings[key]);
-    updateInput();
-  }
-});
+window.addEventListener('keydown', handleKey);
 window.addEventListener('keyup', (e) => {
   keys.delete(e.code);
   updateInput();
