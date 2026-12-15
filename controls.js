@@ -53,7 +53,7 @@ const keyGroups = [
       gallery: ['收藏图鉴', 'KeyG'],
       slots: ['游戏存档', 'KeyU'],
       record: ['旅途记录', 'Digit5'],
-      shrine: ['御守神社', 'Digit6'],
+      achievements: ['旅途成就', 'Digit6'],
       shareLink: ['分享链接', 'Digit7'],
     },
   ],
@@ -70,7 +70,7 @@ const validCode = (code) =>
 function loadBindings(saved = {}) {
   const mapping = {};
   for (const [id, [, fallback]] of Object.entries(actionsById)) {
-    const code = saved?.[id] ?? fallback;
+    const code = saved?.[id] ?? (id === 'achievements' ? saved?.shrine : null) ?? fallback;
     if (!validCode(code) || Object.values(mapping).includes(code)) return loadBindings();
     mapping[id] = code;
   }

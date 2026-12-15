@@ -857,24 +857,6 @@ h2:after {
   width: 12rem;
   height: 12rem;
 }
-.bank {
-  color: #ffde76;
-  display: flex;
-  justify-content: center;
-  gap: 3rem;
-  font: bold 10rem/14rem Arial;
-  margin-bottom: 8rem;
-}
-.shop .line {
-  height: 33rem;
-}
-.shop .sub {
-  height: 20rem;
-  min-width: 55rem;
-}
-.shop h2 {
-  margin-bottom: 5rem;
-}
 .panel.guide {
   width: 330rem;
 }
@@ -2125,3 +2107,52 @@ h2:after {
 .panel.traits { padding-block: 9rem; }
 .traits .line { padding-block: 0; }
 .traits .row { margin-top: 5rem; }
+
+.panel.achievements {
+  width: 388rem;
+  padding: 10rem 13rem;
+}
+.achievements h2 { margin-bottom: 6rem; }
+.chapters {
+  display: flex;
+  gap: 4rem;
+  margin-bottom: 6rem;
+}
+.chapter {
+  display: grid;
+  grid-template-columns: 19rem auto;
+  flex: 1;
+  gap: 2rem;
+  padding: 4rem;
+  background: #19172b;
+  border: 1rem solid #594d66;
+  font-size: 9rem;
+  color: #eee1ce;
+}
+.chapter svg { width: 15rem; height: 15rem; grid-row: span 2; }
+.chapter small { font-size: 7.5rem; color: #9cebd9; }
+.chapter[aria-pressed=true] {
+  border-color: #ffce74;
+  background: linear-gradient(#674236, #412834);
+  color: #ffdf97;
+}
+.goal {
+  display: grid;
+  position: relative;
+  grid-template-columns: 18rem 76rem 1fr auto;
+  align-items: center;
+  text-align: left;
+  background: #17152a;
+  color: #cec3d7;
+  font-size: 8.5rem;
+  padding: 0 8rem;
+  height: 25rem;
+  margin-bottom: 3rem;
+}
+.goal svg { width: 13rem; height: 13rem; }
+.goal strong { font-size: 9.5rem; color: #f9edda; }
+.goal i { position: absolute; bottom: 0; height: 1rem; background: #7bcfc6; }
+.goal.earned { background: linear-gradient(90deg, #553629, #292337); }
+.goal.earned strong, .goal.earned b { color: #ffda84; }
+.goal.earned i { background: #dfab56; }
+.panel.achievements p { font-size: 8rem; margin-top: 5rem; }

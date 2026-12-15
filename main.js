@@ -58,6 +58,8 @@ let page = '',
 function save() {
   if (G && (G.p.hp > 0 || G.fallen) && ['run', 'pause', 'level', 'camp'].includes(mode))
     checkpoint = { state: G, mode: mode === 'pause' || confirming ? 'run' : mode };
+  const gained = updateMedals(checkpoint?.state);
+  if (gained.length) toast('成就达成 · ' + gained[0] + (gained.length > 1 ? ' 等 ' + gained.length + ' 项' : ''));
   if (!storage) return;
   try {
     localStorage.setItem(KEY, JSON.stringify({ meta, run: checkpoint }));
@@ -73,15 +75,9 @@ function toast(text) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (el.hidden = true), 1700);
 }
-function tally() {
-  meta.best = max(meta.best, distance());
-  meta.kills += G.kills;
-  meta.bosses += G.bosses;
-  meta.combo = max(meta.combo, G.longest);
-  checkpoint = null;
-}
 function finish() {
-  tally();
+  recordBest(G);
+  checkpoint = null;
   changeMode('over');
 }
 function audioSettings() {
@@ -142,10 +138,6 @@ function changeMode(next) {
 }
 function embark(binding) {
   if (binding) {
-    if (checkpoint) {
-      G = checkpoint.state;
-      tally();
-    }
     effects = [];
     freeze = shake = flash = 0;
     newRun(binding);
@@ -153,6 +145,7 @@ function embark(binding) {
   } else if (checkpoint) {
     G = checkpoint.state;
     prepareBattle();
+    updateMedals(G);
     G.cam = G.arena ? arenaGate() + 40 - W / 2 : G.p.x - W * 0.28;
     if (G.fallen) reviveHere();
     if (checkpoint.mode === 'run' && !G.cut) G.p.immune = max(G.p.immune, 0.75);
@@ -196,40 +189,32 @@ function runStats() {
     '</div>'
   );
 }
-const cost = (i) => charms[i][4] * (meta.charms[i] + 1);
-function shop() {
-  let body = '<div class="bank">' + icon('coin') + meta.bank + '</div>';
-  charms.forEach(([name, glyph, color, desc], i) => {
-    const n = meta.charms[i];
-    body += lineRow(
-      '<div class="info"><i style="--color:' +
-        color +
-        '">' +
-        icon(glyph) +
-        '</i><div>' +
-        name +
-        '　<b>' +
-        n +
-        '/5</b><small>' +
-        desc +
-        '</small></div></div>',
-      btn(
-        'buy' + i,
-        n >= 5 ? '已满级' : icon('coin') + cost(i),
-        'sub' + (meta.bank >= cost(i) ? ' active' : ''),
-        n >= 5 ? 'disabled' : '',
-      ),
-    );
-  });
+let chapter = 0;
+function achievements() {
+  const progress = milestones();
+  const total = meta.medals.reduce((a, b) => a + b, 0);
+  const tabs = chapters.map(([name, glyph, stat], i) =>
+    btn('chapter-' + i, icon(glyph) + name + '<small>' + stat + ' +' + merit(i) +
+      (i === 3 ? '' : '%') + '</small>', 'chapter', 'aria-pressed="' + (i === chapter) + '"'),
+  ).join('');
+  const [, , stat, amount, goals] = chapters[chapter];
+  const rows = goals.map(([name, desc, key, target]) => {
+    const done = meta.medalGoals[key + '/' + target];
+    const value = done ? target : min(progress[key] || 0, target);
+    return '<div class="goal' + (done ? ' earned' : '') + '">' + icon(done ? 'medal' : 'ring') +
+      '<strong>' + name + '</strong><span>' + desc +
+      '</span><b>' + (done ? '已达成' : value + ' / ' + target) +
+      '</b><i style="width:' + (value / target * 100) + '%"></i></div>';
+  }).join('');
+  const [hp, damage, energy, radius] = meta.charms;
+  const legacy = meta.charms.some(Boolean)
+    ? '<p>旧版继承　体力 +' + hp * 10 + '　攻击 +' + damage * 8 + '%　初始灵力 +' + energy * 15 + '　拾取 +' + radius * 14 + '</p>'
+    : '';
   return panelTitle(
-    '御守神社',
-    body +
-      (mode === 'pause'
-        ? lineRow(
-            '回复 30 体力',
-            btn('tonic', icon('coin') + '10', 'sub', G.p.hp >= G.p.max ? 'disabled' : ''),
-          )
-        : '<p style="margin-top:7rem">御守永久强化，当前旅程立即生效。</p>'),
+    '旅途成就　' + total + ' / ' + chapters.reduce((n, c) => n + c[4].length, 0),
+    '<div class="chapters">' + tabs + '</div>' + rows +
+    '<p>本章每项 ' + stat + ' +' + amount + (chapter === 3 ? '' : '%') +
+    '　·　达成即生效，所有旅程永久共享</p>' + legacy,
   );
 }
 let choiceTime = 0,
@@ -509,7 +494,7 @@ function marketPanel() {
     '</div><div class="deal">' + note +
     btn('contract', label, 'sub active', contract || meta.bank >= contractCost ? '' : 'disabled') +
     '</div><p>每份持续 5 分钟 · 开启自动即尝试购买，到期按开启顺序补购</p>' +
-    row(btn('shrine', '永久御守'), btn('resume', '继续旅程', 'primary')),
+    row(btn('tonic', '回复 30 体力 · ' + icon('coin') + '10', 'sub', G.p.hp >= G.p.max ? 'disabled' : ''), btn('resume', '继续旅程', 'primary')),
   );
 }
 function formPanel() {
@@ -530,7 +515,6 @@ function formPanel() {
   );
 }
 
-recoverJournal(checkpoint?.state);
 const slotKey = (i) => KEY + '-slot-' + i;
 let slots = [null, null, null],
   pending,
@@ -542,6 +526,7 @@ for (let i = 0; i < 3; i++) {
     if (item?.run?.state?.p) slots[i] = item;
   } catch {}
 }
+restoreHistory(checkpoint?.state, slots.map(item => item?.run.state));
 function slotPanel() {
   return panelTitle(
     '游戏存档',
@@ -601,7 +586,6 @@ function slotCommand(cmd) {
   }
   const snapshot = JSON.parse(JSON.stringify(slots[i]));
   meta.bank = snapshot.bank;
-  meta.charms = [...snapshot.run.state.charms];
   checkpoint = snapshot.run;
   effects = [];
   freeze = flash = shake = 0;
@@ -656,11 +640,11 @@ function gallery() {
                 sky: '首领战',
               }[k]
           : '';
-      return `<div class="${n ? 'lit' : 'unknown'}">${portrait}<div><strong>${data[0]}</strong>　${n ? (type === 'foe' ? '击败 ' : '记录 ') + n + ' 次' : '未收集'}　${progress}<small>${info}</small></div></div>`;
+      return `<div class="${n ? 'lit' : 'unknown'}">${portrait}<div><strong>${data[0]}</strong>　${n ? '已发现' : '未发现'}　${progress}<small>${info}</small></div></div>`;
     })
     .join('');
   return panelTitle(
-    '收藏图鉴　' + keys.filter(count).length + ' / ' + keys.length,
+    '收藏图鉴 · ' + title,
     '<div class="tabs">' +
       tabs +
       '</div><div class="sealGrid">' +
@@ -668,6 +652,7 @@ function gallery() {
       '</div>' +
       row(
         pages > 1 ? btn('prevLeaf', '上一页') : '',
+        btn('achievements', '旅途成就'),
         btn('back', '返回', 'primary'),
         pages > 1 ? btn('nextLeaf', '下一页 ' + (folio + 1) + '/' + pages) : '',
       ),
@@ -934,7 +919,7 @@ function show(to) {
           inventory() +
           row(btn('profile', '角色属性'), btn('home', '保存并返回'), btn('resume', '继续旅程', 'primary')) +
           row(
-            btn('shrine', '御守神社', 'link'),
+            btn('achievements', '旅途成就', 'link'),
             btn('forms', '被动剑谱', 'link'),
             btn('gallery', '收藏图鉴', 'link'),
             btn('share', '分享', 'link'),
@@ -968,10 +953,10 @@ function show(to) {
             : '读取存档 ' + (+pending.at(-1) + 1),
         '<p>' +
           (pending === 'fresh'
-            ? '将替换自动续玩进度，保留金币、御守和手动存档。'
+            ? '将替换自动续玩进度，保留金币、成就和手动存档。'
             : pending.startsWith('write')
               ? '该槽位的旧进度将被当前进度替换。'
-              : '自动续玩进度、金币和御守将回到存档时刻。收藏和设置保留。') +
+              : '旅程和金币回到存档时刻。成就、收藏和设置保留。') +
           '</p>' +
           row(btn('back', '取消'), btn('acceptSlot', '确认', 'primary')),
       );
@@ -989,7 +974,7 @@ function show(to) {
           runStats() +
           '<p>' + fate().name + ' · 本局已结束，剩余金币已保留</p>' +
           row(btn('home', '返回标题'), btn('again', '再来一次', 'primary')) +
-          row(btn('shrine', '御守神社', 'link')),
+          row(btn('achievements', '旅途成就', 'link')),
         false,
       );
       break;
@@ -1004,8 +989,8 @@ function show(to) {
           score('持有金币', meta.bank) +
           '</div>' +
           [
-            ['累计击败', meta.kills + (current?.kills || 0)],
-            ['讨伐鬼将', meta.bosses + (current?.bosses || 0)],
+            ['累计击败', meta.kills],
+            ['讨伐鬼将', meta.bosses],
             ['最高连击', max(meta.combo, current?.longest || 0)],
           ]
             .map(([a, b]) => lineRow(a, '<b>' + b + '</b>'))
@@ -1016,8 +1001,8 @@ function show(to) {
       );
       break;
     }
-    case 'shrine':
-      html = shop();
+    case 'achievements':
+      html = achievements();
       break;
     case 'settings':
       html = panelTitle(
@@ -1095,7 +1080,7 @@ function show(to) {
       );
       break;
   }
-  panel.className = 'panel ' + (page === 'shrine' ? 'shop' : page === 'help' ? 'guide' : page);
+  panel.className = 'panel ' + (page === 'help' ? 'guide' : page);
   if (page === 'manuals' || (page === 'camp' && pendingStudy())) panel.classList.add('academy');
   if (page === 'level' || page === 'camp') html += choiceTools();
   panel.innerHTML = html;
@@ -1181,6 +1166,16 @@ function command(cmd) {
       slotCommand(cmd);
       return;
     }
+  }
+  if (page === 'achievements' && cmd.startsWith('chapter-')) {
+    chapter = Number(cmd.slice(8));
+    show('achievements');
+    return;
+  }
+  if (page === 'gallery' && cmd === 'achievements') {
+    chapter = [2, 2, 2, 4, 3, 3, 1][category];
+    show('achievements');
+    return;
   }
   if (page === 'gallery' && cmd !== 'back') {
     if (cmd.startsWith('tab')) {
@@ -1328,14 +1323,14 @@ function command(cmd) {
     case 'back':
       back();
       break;
-    case 'shrine':
+    case 'achievements':
     case 'record':
     case 'settings':
     case 'help':
       show(cmd);
       break;
     case 'tonic':
-      if (mode !== 'pause' || page !== 'shrine' || G.p.hp >= G.p.max) break;
+      if (mode !== 'pause' || page !== 'market' || G.p.hp >= G.p.max) break;
       if (meta.bank < 10) {
         toast('金币不足');
         break;
@@ -1344,7 +1339,7 @@ function command(cmd) {
       heal(30);
       save();
       Sound.fx('buy');
-      show('shrine');
+      show('market');
       break;
     case 'rest':
     case 'gift':
@@ -1362,29 +1357,7 @@ function command(cmd) {
       changeMode('run');
       break;
     default:
-      if (cmd.startsWith('buy')) {
-        const i = +cmd.slice(-1);
-        if (!charms[i] || meta.charms[i] >= 5) break;
-        if (meta.bank < cost(i)) {
-          toast('金币不足，继续旅程收集金币');
-          Sound.fx('error');
-          break;
-        }
-        meta.bank -= cost(i);
-        meta.charms[i]++;
-        const run = checkpoint?.state;
-        if (run) {
-          run.charms[i]++;
-          if (i === 0) {
-            run.p.max += 10;
-            run.p.hp += 10;
-          }
-          if (i === 2) run.p.energy = min(100, run.p.energy + 15);
-        }
-        save();
-        Sound.fx('buy');
-        show('shrine');
-      } else if (cmd.startsWith('pick') && mode === 'level') {
+      if (cmd.startsWith('pick') && mode === 'level') {
         const k = G.cards[+cmd.slice(-1)];
         if (k) {
           acknowledge(k, cmd);

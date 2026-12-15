@@ -759,3 +759,51 @@ test('Lapsed contracts keep paid time and queue excess orders until space opens'
     G.paid.join(',')==='blade,tempo'&&meta.bank===64&&!buyMark('third')`));
   assert.ok(run("newRun();!G.orders.length&&!G.contract&&!G.paid.length"));
 });
+
+test('All 25 goals are reachable, grant their stat once and carry into every fate', () => {
+  const run = game();
+  assert.equal(run(`
+    meta.kills=1000;meta.bosses=10;G.far=201000;G.stage=10;G.arena=true;
+    G.level=10;G.longest=100;
+    for(const [type,items] of Object.entries({skill:abilities,form:forms,art:arts,mark:sealsBook,legend:legends}))
+      for(const id of Object.keys(items)) discover(type,id,20);
+    for(const id of Object.keys(ENEMIES)) if(id!=='boss')discover('foe',id);
+    lords.forEach((_,i)=>discover('foe','boss'+i));
+    updateMedals(G).length`),25);
+  assert.equal(run('updateMedals(G).length'),0);
+  assert.equal(run('G.p.max'),125);
+  assert.ok(run(`Object.keys(fates).every(id=>{
+    newRun(id);G.marks={};
+    return !updateMedals(G).length && G.p.hp===125 && G.p.max===125 &&
+      moveSpeed()===127*1.1 && attackSpeed()===1.1 && damageBase()===16*1.15 &&
+      Math.abs(reduction()-.05)<1e-8;
+  })`));
+});
+test('Restoring an old slot retains earned stats without healing twice or recounting kills', () => {
+  const run=game();
+  assert.ok(run(`
+    meta.kills=8;meta.bosses=0;G.kills=2;G.p.hp=46;
+    const slot=JSON.stringify(G);
+    for(const id of ['slime','bat','oni','mage','boar'])discover('foe',id);
+    restoreHistory(G,[G,G]);restoreHistory(G,[G]);
+    meta.kills===10&&merit(1)===3&&G.p.max===105&&G.p.hp===51
+  `));
+  assert.ok(run(`
+    G=JSON.parse(slot);updateMedals(G);updateMedals(G);
+    G.p.hp===51&&G.p.max===105&&meta.kills===10&&merit(3)===5
+  `));
+  assert.ok(run(`
+    G.p.hp=0;G.fallen=.5;for(const k of Object.keys(blessings))discover('mark',k);
+    updateMedals(G);G.p.hp===0&&G.p.max===115&&G.fallen===.5
+  `));
+});
+test('Legacy purchases survive migration using the highest rank per slot', () => {
+  const run=game();
+  assert.ok(run(`
+    meta.kills=meta.bosses=0;meta.charms=[1,2,0,1];
+    const old=JSON.parse(JSON.stringify(G));old.charms=[2,1,3,1];old.p.max=120;
+    restoreHistory(G,[old]);updateMedals(G);
+    G.p.max===120&&G.charms.join(',')==='2,2,3,1'&&meta.bank===0
+  `));
+  assert.ok(run("newRun();G.p.hp===120&&G.p.energy===70&&damageBase()===16*1.16"));
+});

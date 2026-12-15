@@ -52,10 +52,11 @@ const glyphs = {
     ['#a54c24', 'M7 6h6v7H7z'],
     ['#fffbd3', 'M6 2h6v2H6zM4 4h2v3H4zM7 13h6v1H7z'],
   ],
-  shrine: [
-    ['#9e3030', 'M4 4h3v15H4zM13 4h3v15h-3zM2 8h16v3H2zM1 3h18v3H1z'],
-    ['#ff6340', 'M4 4h2v13H4zM13 4h2v13h-2zM2 8h16v2H2zM1 3h18v2H1z'],
-    ['#fed486', 'M0 1h3v1h14V1h3v3H0zM9 6h2v3H9zM3 16h4v2H3zM13 16h4v2h-4z'],
+  medal: [
+    ['#e05a46', 'M2 1h5l5 8H7zM13 1h5l-5 8H8z'],
+    ['#bf6926', 'M6 7h8v2h2v8h-2v2H6v-2H4V9h2z'],
+    ['#ffce52', 'M7 6h6v2h2v8h-2v2H7v-2H5V8h2z'],
+    ['#fff3b1', 'M10 8l1 3h3l-2 2 1 3-3-2-3 2 1-3-2-2h3z'],
   ],
   scroll: [
     ['#ae5428', 'M3 2h14v2h2v12h-2v2H3v-2H1V4h2z'],

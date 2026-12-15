@@ -16,12 +16,109 @@ const abilities = {
   shell: ['不动', 'shield', '#95ccd9', 4, '每层减免 12% 所受伤害'],
   reach: ['长虹', 'jump', '#fe987b', 3, '刀锋延长 14 像素，拾取距离增加'],
 };
-const charms = [
-  ['长生守', 'heart', '#ff8481', '体力上限与当前体力 +10', 30],
-  ['剑心守', 'sword', '#ffd37b', '基础伤害 +8%', 45],
-  ['灵火守', 'fire', '#80eaea', '当前与开局灵力 +15', 25],
-  ['招财守', 'coin', '#ffe25b', '金币拾取范围 +14', 20],
+// Each chapter grants one permanent stat per completed goal.
+const chapters = [
+  ['行路', 'feather', '移速', 2, [
+    ['踏出山门', '最远到达 500 米', 'best', 500],
+    ['落日关前', '最远到达 2000 米', 'best', 2000],
+    ['三境一巡', '最远到达 6000 米', 'best', 6000],
+    ['万里追风', '最远到达 12000 米', 'best', 12000],
+    ['长路无尽', '最远到达 20000 米', 'best', 20000],
+  ]],
+  ['讨伐', 'sword', '攻击', 3, [
+    ['初露锋芒', '累计击败 10 名敌人', 'kills', 10],
+    ['百妖斩', '累计击败 100 名敌人', 'kills', 100],
+    ['破阵', '首次击败首领', 'bosses', 1],
+    ['三将伏诛', '击败全部 3 种首领', 'lords', 3],
+    ['千刃归鞘', '累计击败 1000 名敌人', 'kills', 1000],
+  ]],
+  ['剑道', 'wind', '攻速', 2, [
+    ['剑意初生', '达成 20 连击', 'combo', 20],
+    ['连绵不绝', '达成 100 连击', 'combo', 100],
+    ['融会贯通', '习得 12 种升级技能', 'skills', 12],
+    ['八式皆通', '触发 8 种被动剑技', 'forms', 8],
+    ['百炼成锋', '习得 20 种进阶剑技', 'arts', 20],
+  ]],
+  ['见闻', 'heart', '体力', 5, [
+    ['识妖', '击败 5 种小怪', 'foes', 5],
+    ['尝百草', '获得 12 种增益', 'blessings', 12],
+    ['百毒历身', '经历 10 种减益', 'curses', 10],
+    ['妖录齐备', '击败全部 13 种小怪', 'foes', 13],
+    ['福泽满身', '获得全部 32 种增益', 'blessings', 32],
+  ]],
+  ['试炼', 'shield', '减伤', 1, [
+    ['小有所成', '单局升至 10 级', 'level', 10],
+    ['觉醒', '首次释放奥义', 'casts', 1],
+    ['五灵归一', '释放全部 5 种奥义', 'legends', 5],
+    ['破劫', '累计击败 10 名首领', 'bosses', 10],
+    ['星河常明', '累计释放 100 次奥义', 'casts', 100],
+  ]],
 ];
+const merit = (i) => (meta.medals?.[i] || 0) * chapters[i][3];
+function milestones() {
+  const journal = meta.journal || {};
+  const kinds = (type, pool) => Object.keys(pool).filter(k => journal[type + '/' + k]).length;
+  return {
+    ...meta,
+    lords: lords.filter((_, i) => journal['foe/boss' + i]).length,
+    foes: Object.keys(journal).filter(k => k.startsWith('foe/') && !k.startsWith('foe/boss')).length,
+    skills: kinds('skill', abilities), forms: kinds('form', forms),
+    arts: repertoire.filter(k => journal['art/' + k]).length,
+    blessings: kinds('mark', blessings), curses: kinds('mark', afflictions),
+    legends: kinds('legend', legends),
+    casts: Object.keys(legends).reduce((sum, k) => sum + (journal['legend/' + k] || 0), 0),
+  };
+}
+function recordBest(run) {
+  meta.best = max(meta.best || 0, distance(run));
+  meta.combo = max(meta.combo || 0, run.longest || 0);
+  meta.level = max(meta.level || 0, run.level || 0);
+}
+function restoreHistory(current, snapshots) {
+  // Before lifetime counters, settled totals excluded the active journey.
+  if (!meta.medals && current) {
+    meta.kills += current.kills || 0;
+    meta.bosses += current.bosses || 0;
+  }
+  for (const run of [current, ...snapshots]) {
+    if (!run) continue;
+    recoverJournal(run);
+    recordBest(run);
+    meta.charms = meta.charms.map((n, i) => max(n, run.charms?.[i] || 0));
+    meta.kills = max(meta.kills, run.kills || 0);
+    meta.bosses = max(meta.bosses, run.bosses || 0);
+  }
+  const foes = Object.entries(meta.journal || {}).filter(([k]) => k.startsWith('foe/'));
+  const total = (list) => list.reduce((sum, [, n]) => sum + n, 0);
+  meta.kills = max(meta.kills, total(foes));
+  meta.bosses = max(meta.bosses, total(foes.filter(([k]) => k.startsWith('foe/boss'))));
+  updateMedals(current);
+}
+function updateMedals(run) {
+  if (run) recordBest(run);
+  const progress = milestones(), gained = [];
+  meta.medalGoals ??= {};
+  meta.medals = chapters.map((chapter, i) => {
+    let count = 0;
+    for (const [name, , key, target] of chapter[4]) {
+      const id = key + '/' + target;
+      if (!meta.medalGoals[id] && progress[key] >= target) {
+        meta.medalGoals[id] = true;
+        gained.push(name + ' · ' + chapter[2] + ' +' + chapter[3] + (i === 3 ? '' : '%'));
+      }
+      if (meta.medalGoals[id]) count++;
+    }
+    return count;
+  });
+  if (run) {
+    const hp = merit(3) - (run.medalHp || 0) + 10 * (meta.charms[0] - (run.charms?.[0] || 0));
+    run.p.max += hp;
+    if (run.p.hp > 0) run.p.hp += hp;
+    run.medalHp = merit(3);
+    run.charms = [...meta.charms];
+  }
+  return gained;
+}
 const legends = {
   tide: ['沧海鲸落', 'wave', '#66f2ff', '普攻命中 12 次', '巨鲸破浪，震晕小怪', 10],
   dawn: ['丹羽焚天', 'fire', '#ff9b48', '施放狐火 3 次', '炎鸟俯冲，恢复 35 灵力', 11],
@@ -405,7 +502,7 @@ function distance(r = G) {
 }
 const dashCD = () => (1.25 - skill('fire') * 0.12) * (1 - 0.25 * hasMark('mist') + 0.2 * hasMark('heavy'));
 const damageBase = () =>
-  16 * (1 + G.strength * 0.025 + skill('power') * 0.22 + G.charms[1] * 0.08 + G.boons * 0.16);
+  16 * (1 + G.strength * 0.025 + merit(1) / 100 + skill('power') * 0.22 + G.charms[1] * 0.08 + G.boons * 0.16);
 const choice = (arr) => arr[floor(random() * arr.length)];
 
 const styles = [
@@ -436,11 +533,12 @@ const bonds = [
 const bonded = (i) => !!(skill(bonds[i][1]) && skill(bonds[i][2]));
 const baseCrit = () => 0.09 + 0.14 * skill('lucky');
 const critChance = () => baseCrit() + 0.16 * hasMark('keen') - 0.09 * hasMark('blind');
-const baseSpeed = () => 1 + G.haste * 0.02 + 0.2 * skill('flow');
+const baseSpeed = () => 1 + merit(2) / 100 + G.haste * 0.02 + 0.2 * skill('flow');
 const attackSpeed = () => baseSpeed() * (1 + 0.18 * hasMark('tempo') - 0.12 * hasMark('slow'));
-const moveSpeed = () => (127 * (1 + G.agility * 0.02) + 6 * skill('flow')) * (1 + 0.15 * hasMark('stride') - 0.12 * hasMark('mud'));
+const moveSpeed = () => (127 * (1 + merit(0) / 100 + G.agility * 0.02) + 6 * skill('flow')) * (1 + 0.15 * hasMark('stride') - 0.12 * hasMark('mud'));
 const reduction = () =>
   1 -
+  (1 - merit(4) / 100) *
   (1 - 0.01 * G.defense) *
   (1 - 0.2 * hasMark('iron') + 0.15 * hasMark('crack')) *
     (1 - 0.12 * skill('shell')) *
@@ -1080,7 +1178,7 @@ function battleTick(dt) {
 }
 
 function newRun(binding = 'immortal') {
-  const hp = 100 + meta.charms[0] * 10;
+  const hp = 100 + meta.charms[0] * 10 + merit(3);
   G = {
     ranks: { lift: 1 },
     deck: [null, null, null, null],
@@ -1140,6 +1238,7 @@ function newRun(binding = 'immortal') {
     coins: 0,
     bosses: 0,
     charms: [...meta.charms],
+    medalHp: merit(3),
     skills: {},
     boons: 0,
     streak: 0,
@@ -1471,6 +1570,7 @@ function hit(e, mult = 1, dir = 1, melee = false) {
   G.longest = max(G.longest, G.streak);
   if (e.hp <= 0) {
     G.kills++;
+    meta.kills = (meta.kills || 0) + 1;
     discover('foe', heavy ? 'boss' + region() : e.type);
     G.xp += heavy ? 0 : (big ? 3 : 2) + hasMark('study');
     heal(skill('drain') * 2 + 5 * hasMark('drain'));
@@ -1490,6 +1590,7 @@ function hit(e, mult = 1, dir = 1, melee = false) {
       if (random() < 0.15) item(choice(['heart', 'blue', 'ward', 'fury']), x, y, 0, -184);
     } else {
       G.bosses++;
+      meta.bosses = (meta.bosses || 0) + 1;
       if (G.bosses <= 20) G.lessons++;
       else G.points++;
       G.end = 1.35;
