@@ -18,6 +18,7 @@ function game() {
     function save(){} function finish(){mode='over'}
     // Tests that teleport to a cleared gate must skip wave generation as well.
     function clearRoad(){G.enemies=[];G.segment=7}
+    function reload(){restoreRun(JSON.parse(JSON.stringify(G)))}
     function advance(n){for(let i=0;i<n&&mode==='run';i++)step(1/120)}
   ` +
       source +
@@ -86,13 +87,13 @@ test('Boss locks the path, victory pays once, subsequent regions keep scaling', 
 });
 test('A saved fight resumes from a plain JSON snapshot', () => {
   const run = game();
-  run('clearRoad();G.p.x=GATE-85;advance(180);G=JSON.parse(JSON.stringify(G));advance(230)');
+  run('clearRoad();G.p.x=GATE-85;advance(180);reload();advance(230)');
   assert.ok(run('G.arena && Number.isFinite(boss().x) && G.p.hp<100'));
 });
-test('Legacy automatic combat plays through a full region without manual input', () => {
+test('Automatic combat with the all fate plays through a full region without manual input', () => {
   const run = game();
   const result = run(`
-   delete G.fate; G.auto=true; prepareBattle();
+   newRun('all');
    let frames=0;for(let i=0;i<120*450&&mode!=='camp';i++){
      if(mode==='level'){learn(G.cards[+autoChoice().slice(-1)]);mode='run'}
      if(G.arena)frames++;step(1/120)
@@ -143,7 +144,7 @@ test('Paid marks are protected from random drops and survive reload', () => {
   assert.ok(run(`G.marks={};meta.bank=0;!buyMark('blade')&&!buyMark('mud')`));
   assert.ok(run(`meta.bank=100;buyMark('blade')&&buyMark('tempo')&&!buyMark('keen')&&buyMark('iron')&&meta.bank===48`));
   assert.ok(
-    run(`tickMarks(23);G=JSON.parse(JSON.stringify(G));prepareBattle();
+    run(`tickMarks(23);reload();
  for(let i=0;i<20;i++)rewardMark();hasMark('blade')&&hasMark('tempo')&&hasMark('iron')&&Object.keys(G.marks).length===8`),
   );
 });
@@ -151,7 +152,7 @@ test('All eight forms trigger from gameplay, deal damage and respect cooldowns',
   const run = game();
   run(`G.enemies=[];G.marks={};const p=G.p,e=spawn('oni',p.x+32);e.hp=e.max=1e6;
  p.combo=3;G.hits=19;G.skills.lucky=7;hit(e,1,1,true);hit(e,1,1,true);G.skills={};
- const before=e.hp;G=JSON.parse(JSON.stringify(G));prepareBattle();`);
+ const before=e.hp;reload();`);
   assert.ok(run('G.formCounts.crescent===1&&G.formCounts.shadow===1&&G.formCounts.edge===1'));
   assert.ok(run(`for(let i=0;i<60;i++)tickForms(1/120);!G.pulses.length&&G.enemies[0].hp<before`));
   assert.ok(run(`spawn('oni',G.p.x-100);tickForms(.1);G.formCounts.vortex===1&&G.enemies[1].x>G.p.x-100`));
@@ -162,20 +163,16 @@ test('All eight forms trigger from gameplay, deal damage and respect cooldowns',
     run(`G.p.cast=.355;heroStep(.01,input);G.formCounts.fox===1&&Object.keys(G.formCounts).length===8`),
   );
 });
-test('Version four checkpoints initialize all new fields', () => {
+test('Boss phases pay exactly once across reloads and retain their original health pool', () => {
   const run = game();
-  assert.ok(
-    run(`delete G.paid;delete G.formCounts;delete G.formCD;delete G.pulses;prepareBattle();advance(50);
- !G.paid.length&&!G.pulses.length&&G.formCounts&&G.formCD`),
-  );
-});
-test('Boss phases pay once and legacy snapshots retain health percentage', () => {
-  const run = game();
-  run(
-    'clearRoad();G.p.x=GATE-85;advance(2);const e=boss();e.hp=300;e.max=500;delete e.phase;delete G.cool;prepareBattle()',
-  );
-  assert.ok(run('e.phase===2&&e.hp/e.max===.6&&G.cool'));
-  assert.ok(run('const before=meta.bank;e.hp=e.max*.34;advance(16);e.phase===3&&meta.bank===before+20'));
+  run('clearRoad();G.p.x=GATE-85;advance(2);const hp=boss().max, bank=meta.bank');
+  for (const [phase, ratio] of [[2,.6],[3,.34]]) {
+    assert.ok(run(`
+      boss().hp=hp*${ratio};advance(1);G.strength+=10;reload();advance(16);
+      boss().phase===${phase} && boss().max===hp && boss().hp===hp*${ratio} &&
+      meta.bank===bank+20*(${phase}-1)
+    `));
+  }
 });
 test('All 50 status effects survive saves, tick down and expire', () => {
   const run = game();
@@ -187,12 +184,11 @@ test('All 50 status effects survive saves, tick down and expire', () => {
   assert.ok(
     run(`Object.keys(sealsBook).every(k=>{
  G.marks={};grantMark(k,false);tickMarks(.5);
- G=JSON.parse(JSON.stringify(G)); prepareBattle();
+ reload();
  if(G.marks[k]!==sealsBook[k][2]-.5)return false;
  tickMarks(G.marks[k]);return !hasMark(k);
  })`),
   );
-  assert.ok(run('delete G.marks;prepareBattle();!afflicted()'));
 });
 test('Mark caps are independent, cleansing works at full HP, clean blocks curses', () => {
   const run = game();
@@ -248,7 +244,7 @@ test('Each ultimate suspends enemies, projectiles, buffs and cooldowns, landing 
     assert.ok(run('const before=boss().hp;advance(24);G.cut.landed&&boss().hp<before&&!G.bullets.length'));
     assert.ok(
       run(
-        `const after=boss().hp;G=JSON.parse(JSON.stringify(G));prepareBattle();advance(92);!G.cut&&G.finisher.damage===before-after&&boss().hp===after&&G.awake.used.${k}&&meta.journal['legend/${k}']===1`,
+        `const after=boss().hp;reload();advance(92);!G.cut&&G.finisher.damage===before-after&&boss().hp===after&&G.awake.used.${k}&&meta.journal['legend/${k}']===1`,
       ),
     );
   }
@@ -262,11 +258,11 @@ test('Collection tracks distinct foes, active skills, upgrades, buffs and forms 
   );
   assert.ok(run("G.p.x=GATE;beginArena(GATE);hit(boss(),9000);meta.journal['foe/boss0']===1"));
 });
-test('Passive notices leave the feed and old runs initialize awakening counters', () => {
+test('Passive notices leave the feed', () => {
   const run = game();
   assert.ok(
     run(
-      "delete G.awake;delete G.feed;prepareBattle();G.enemies=[];spawn('oni',G.p.x+120);invoke('echo');G.feed.length===1",
+      "G.enemies=[];spawn('oni',G.p.x+120);invoke('echo');G.feed.length===1",
     ),
   );
   assert.ok(run('advance(325);!G.feed.length&&G.awake.blocks===0'));
@@ -333,7 +329,7 @@ test('Every beast telegraphs then hits a stationary player with its own curse af
     );
     assert.ok(
       run(`
-      G=JSON.parse(JSON.stringify(G));prepareBattle();
+      reload();
       for(let i=0;i<235&&G.p.hp===100;i++){
         enemyStep(G.enemies[0],1/120);
         for(const q of G.bullets)if(q.life>0)bulletStep(q,1/120);
@@ -372,11 +368,11 @@ test('Drum protects nearby allies only and the fire disc returns if dodged', () 
   `),
   );
 });
-test('Hunting rewards are once per species per stage, even for legacy saves', () => {
+test('Hunting rewards are once per species per stage', () => {
   const run = game();
   assert.ok(
     run(`
-    delete G.hunted;G.marks={};hit(spawn('cap',140),100);
+    G.marks={};hit(spawn('cap',140),100);
     G.hunted.cap&&hasMark('clean')
   `),
   );
@@ -427,25 +423,21 @@ test('Stretches stream once and survive reload without resetting hunts or seals'
     run(`
     G.enemies=[];G.hunted.cap=true;G.seals=2;G.p.x=2100;advance(1);
     const count=G.serial;
-    G=JSON.parse(JSON.stringify(G));prepareBattle();advance(2);
+    reload();advance(2);
     G.segment===1&&G.serial===count&&G.seals===2&&G.hunted.cap&&G.enemies.some(e=>e.x>2600)
   `),
   );
 });
-test('A legacy run keeps its current road or arena coordinates', () => {
-  const run = game();
-  assert.ok(
-    run(`
-   G.stage=1;delete G.origin;delete G.segment;G.p.x=G.far=3680;prepareBattle();
-   distance()===2100&&arenaGate()===2580+20194
- `),
-  );
-  assert.ok(
-    run(`
-   delete G.segment;G.p.x=4840;beginArena(4840);prepareBattle();advance(1);
-   arenaGate()===4840&&distance()===4000&&G.p.x===4840
- `),
-  );
+test('Stage changes reset combat state and keep progression through a reload', () => {
+  const run=game();
+  assert.ok(run(`
+    G.level=6;G.points=5;G.cool.lift=3;G.awake.hits=28;G.streak=9;G.seals=2;
+    G.hunted.cap=true;G.formCD.echo=2;G.feed.push({k:'echo',life:2});
+    nextStage();reload();
+    G.level===6 && G.points===5 && !G.cool.lift && !G.awake.hits && !G.streak &&
+    !G.seals && !G.hunted.cap && !G.formCD.echo && !G.feed.length &&
+    distance()===2000 && arenaGate()===L+GATE && G.segment===0 && G.enemies.length>0
+  `));
 });
 test('Regional boss traits affect armor, projectile speed and power', () => {
   const run = game();
@@ -512,7 +504,7 @@ test('Pull, frost and piercing wave have independent cooldowns and persist mid-c
   assert.ok(run('advance(40);abs(foe.x-G.p.x)<35&&useArt("glaze")&&useArt("bladeArc")'));
   assert.ok(
     run(`
-   G=JSON.parse(JSON.stringify(G));prepareBattle();
+   reload();
    foe=G.enemies[0];const old=foe.hp, x=foe.x;
    advance(50);foe.frost>1&&foe.hp<old&&foe.x===x&&!useArt('glaze')&&G.cool.pull>0
  `),
@@ -591,12 +583,12 @@ test('One boss grants a single choice. Learning, swapping, rank and cooldown sur
   );
   assert.ok(
     run(`
-   G=JSON.parse(JSON.stringify(G));prepareBattle();
+   reload();
    new Set(G.deck).size===4&&G.deck[1]==='tempest'&&G.cool.tempest===shorter&&G.ranks.tempest===2&&G.points===5&&G.echoes.length===1
  `),
   );
 });
-test('Every level earns exactly one point and legacy ranks migrate once', () => {
+test('Every level earns exactly one point and spent points stay spent after reload', () => {
   const run = game();
   assert.ok(
     run(
@@ -605,9 +597,8 @@ test('Every level earns exactly one point and legacy ranks migrate once', () => 
   );
   assert.ok(
     run(`
-   delete G.points;delete G.lessons;delete G.ranks;delete G.deck;
-   G.level=12;G.bosses=3;prepareBattle();const maxHP=G.p.max;
-   train('vitality');train('strength');studyArt('cast');prepareBattle();
+   G.points=11;G.lessons=3;const maxHP=G.p.max;
+   train('vitality');train('strength');studyArt('cast');reload();
    G.points===9&&G.lessons===2&&G.p.max===maxHP+6&&G.strength===1&&equipped('cast')
  `),
   );
@@ -650,7 +641,7 @@ test('Both sides resist control with armor and recover from air, frost, stun and
     assert.ok(
       run(`
     advance(35);G.p.immune=0;hurt(10,1,null,'${id}');input.x=1;inflict(foe,'${id}',.6);
-    G=JSON.parse(JSON.stringify(G));prepareBattle();advance(22);
+    reload();advance(22);
     disabled(G.p)&&disabled(G.enemies[0])&&!useArt('lift')
   `),
       id,
@@ -674,13 +665,13 @@ test('Fates persist across checkpoints and only grant their own powers', () => {
     ['genius', false, false, true],
     ['all', true, true, true],
   ]) {
-    run(`newRun('${id}'); G.kills=17; G=JSON.parse(JSON.stringify(G)); prepareBattle()`);
+    run(`newRun('${id}'); G.kills=17; reload();`);
     assert.equal(run('G.auto'), auto);
     assert.equal(run('bannerBonus()'), power ? 17 : 0);
     assert.equal(run('!!fate().life'), life);
     assert.equal(run('G.fate'), id);
   }
-  assert.ok(run("newRun('banner'); G.auto=true; prepareBattle(); !G.auto && !bannerBonus()"));
+  assert.ok(run("newRun('banner'); G.auto=true; G.artQueue.lift=true; reload(); !G.auto && !G.artQueue.lift && !bannerBonus()"));
 });
 test('Single-life runs finish on death even after collecting all seals', () => {
   for (const id of ['banner', 'genius']) {
@@ -713,12 +704,9 @@ test('The first four bosses scale life and power once, then use full stats', () 
     const factor = Math.min(1, (stage + 1) / 5);
     assert.equal(run('boss().max'), run('bossHealth(1)') * factor);
     assert.equal(run('boss().power'), Math.round(Math.round(21 * (1 + stage * .075)) * factor));
-    assert.ok(run(`const original=JSON.stringify(boss()); G=JSON.parse(JSON.stringify(G)); prepareBattle();
+    assert.ok(run(`const original=JSON.stringify(boss()); reload();
       original===JSON.stringify(boss())`));
   }
-  const run = game();
-  assert.ok(run(`beginArena(GATE);const e=boss();delete e.scale;e.max=20000;e.hp=8000;e.power=21;
-    prepareBattle();prepareBattle();e.hp===1600&&e.max===4000&&e.power===4`));
 });
 test('Movement, attack speed and damage reduction consume points and respect caps', () => {
   const run = game();
@@ -727,7 +715,7 @@ test('Movement, attack speed and damage reduction consume points and respect cap
       while(train(k)) {}
       if(G[k]!==attributes[k][2])throw Error(k);
     }
-    G=JSON.parse(JSON.stringify(G));prepareBattle();
+    reload();
     G.points===1 && moveSpeed()===127*1.4 && attackSpeed()===1.4 && reduction()===.25`));
   assert.equal(run('hurt(40,1);G.p.hp'), 70);
 });
@@ -746,7 +734,7 @@ test('Orders wait for gold, prioritize renewal and persist across snapshots', ()
   const run = game();
   assert.ok(run(`G.marks={};meta.bank=9;toggleOrder('blade');!signContract()&&!G.paid.length`));
   assert.ok(run(`meta.bank=28;signContract();tickMarks(1);G.paid.length===1&&meta.bank===0`));
-  assert.ok(run(`G=JSON.parse(JSON.stringify(G));prepareBattle();meta.bank=27;
+  assert.ok(run(`reload();meta.bank=27;
     tickMarks(299);G.contract===300&&meta.bank===17&&G.marks.blade===1`));
   assert.ok(run("tickMarks(1);!hasMark('blade')&&meta.bank===17"));
   assert.ok(run("meta.bank++;tickMarks(1);meta.bank===0&&G.marks.blade===300"));
@@ -791,7 +779,7 @@ test('Restoring a slot retains earned stats without healing twice or recounting 
     meta.kills===10&&merit(1)===3&&G.p.max===105&&G.p.hp===51
   `));
   assert.ok(run(`
-    G=JSON.parse(slot);updateMedals(G);updateMedals(G);
+    restoreRun(JSON.parse(slot));updateMedals(G);updateMedals(G);
     G.p.hp===51&&G.p.max===105&&meta.kills===10&&merit(3)===5
   `));
   assert.ok(run(`
@@ -870,18 +858,18 @@ test('Every member must fall, including after a revival or checkpoint reload', (
     const a=spawn('slime',180,280),b=spawn('slime',210,280);
     hit(a,999);b.hp=9;G.p.energy=0;hurt(9999,1);
     if (!G.fallen) throw Error('Expected a lethal hit');
-    G=JSON.parse(JSON.stringify(G));prepareBattle();reviveHere();
+    reload();reviveHere();
     input.x=1;advance(180);
     G.p.x===280 && roadGuard().hp===9 && G.kills===1
   `));
   assert.ok(run("hit(roadGuard(),999);!roadGuard()"));
 });
-test('A legacy straggler remains reachable and the pilot returns to defeat it', () => {
+test('The pilot returns to a surviving enemy after reload', () => {
   const run = game();
   assert.ok(run(`
     newRun('all');G.marks={};G.enemies=[];G.p.x=G.far=600;
-    const foe=spawn('mage',140);delete foe.exit;
-    prepareBattle();foe.x>=G.far-330 && pilot().x===-1
+    spawn('mage',410,600);reload();const foe=roadGuard();
+    foe.exit===600 && pilot().x===-1
   `));
   assert.ok(run('advance(800);foe.hp<=0&&G.kills===1'));
 });

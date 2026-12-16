@@ -18,11 +18,15 @@ const initial = {
 let meta = initial,
   checkpoint = null,
   storage = true;
+function validRun(run) {
+  return run?.state?.p && Object.hasOwn(fates, run.state.fate) &&
+    ['run', 'level', 'camp'].includes(run.mode);
+}
 try {
   const saved = JSON.parse(localStorage.getItem(KEY));
   if (saved?.meta) {
     meta = { ...initial, ...saved.meta };
-    checkpoint = saved.run;
+    if (validRun(saved.run)) checkpoint = saved.run;
   }
 } catch {
   storage = false;
@@ -145,8 +149,7 @@ function embark(binding) {
     newRun(binding);
     changeMode('run');
   } else if (checkpoint) {
-    G = checkpoint.state;
-    prepareBattle();
+    restoreRun(checkpoint.state);
     updateMedals(G);
     G.cam = G.arena ? arenaGate() + 40 - W / 2 : G.p.x - W * 0.28;
     if (G.fallen) reviveHere();
@@ -385,7 +388,6 @@ function sealIcon(k, seconds) {
 }
 function relics() {
   return [
-    G.oil && ['sword', '磨刀石 +18%'],
     G.ward && ['shield', '护盾一次'],
     G.revive && ['heart', '御符复生'],
     G.boost > 0 && ['fire', '赤焰 +60% · ' + ceil(G.boost) + '秒'],
@@ -534,7 +536,7 @@ let slots = [null, null, null],
 for (let i = 0; i < 3; i++) {
   try {
     const item = JSON.parse(localStorage.getItem(slotKey(i)));
-    if (item?.run?.state?.p) slots[i] = item;
+    if (validRun(item?.run)) slots[i] = item;
   } catch {}
 }
 updateMedals(checkpoint?.state);

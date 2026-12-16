@@ -564,7 +564,7 @@ function renderRun() {
   }
   function drawAtDepth(actor, draw) {
     c.save();
-    c.translate(0, round(actor.depth || 0));
+    c.translate(0, round(actor.depth));
     draw(actor);
     if (actor.hp > 0 && abs(actor.x - G.cam - W / 2) < W / 2 + 40) {
       const x = actor.x,
@@ -594,10 +594,9 @@ function renderRun() {
     }
     c.restore();
   }
-  const layer = p.depth || 0;
-  for (const e of G.enemies) if ((e.depth || 0) <= layer) drawAtDepth(e, enemyView);
+  for (const e of G.enemies) if (e.depth <= p.depth) drawAtDepth(e, enemyView);
   if (!G.cut) drawAtDepth(p, heroView);
-  for (const e of G.enemies) if ((e.depth || 0) > layer) drawAtDepth(e, enemyView);
+  for (const e of G.enemies) if (e.depth > p.depth) drawAtDepth(e, enemyView);
   for (const q of G.bullets) drawAtDepth(q, bulletView);
   if (!G.cut) for (const a of effects) effectView(a);
   c.restore();

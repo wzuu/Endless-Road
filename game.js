@@ -366,8 +366,8 @@ function beastCast(e) {
 const L = 20000,
   GATE = 100 + L + 94,
   stretch = 2500;
-const roadStart = (r = G) => r.origin ?? r.stage * 2580;
-const arenaGate = () => roadStart() + (G.segment == null ? 2260 : GATE);
+const roadStart = (r = G) => r.stage * L;
+const arenaGate = () => roadStart() + GATE;
 
 let G = null,
   mode = 'title',
@@ -554,7 +554,6 @@ const strikeDamage = () =>
     0.12 * hasMark('weak') +
     (G.p.hp < G.p.max / 2 ? 0.3 * hasMark('surge') : 0) +
     (G.streak >= 8 ? 0.2 * hasMark('combo') : 0)) *
-  (G.oil ? 1.18 : 1) *
   (G.boost > 0 ? 1.6 : 1);
 function autoChoice() {
   if (mode === 'camp') {
@@ -1116,56 +1115,13 @@ const fates = {
   genius: { name: '天才少年', glyph: 'feather', color: '#96caff', pilot: true, text: '自动走位与战斗<br>自动选择技能' },
   all: { name: '我全要', glyph: 'crown', color: '#ffdb75', life: true, power: true, pilot: true, text: '每击杀伤害 +1<br>自动战斗与选技' },
 };
-// Existing journeys keep their original revival and pilot permissions.
-const legacyFate = { name: '旧日旅程', life: true, pilot: true };
-const fate = (run = G) => fates[run.fate] || legacyFate;
+const fate = (run = G) => fates[run.fate];
 const bannerBonus = () => fate().power ? G.kills : 0;
-function prepareBattle() {
-  if (G.segment == null && !G.arena) G.segment = 0;
-  // Older saves can have surviving enemies beyond the backtracking limit.
-  for (const e of G.enemies) {
-    if (G.arena || e.exit != null) continue;
-    e.exit = min(arenaGate() - 95, max(G.far, e.x + 72));
-    e.x = clamp(e.x, e.exit - 235, e.exit - 8);
-  }
-  if (!fate().pilot) G.auto = false;
-  G.ranks ??= { lift: 1 };
-  G.deck ??= [null, null, null, null];
-  G.lessons ??= min(20, G.bosses || 0);
-  G.points ??= max(0, G.level - 1) + max(0, (G.bosses || 0) - 20);
-  for (const k in attributes) G[k] ??= 0;
-  G.echoes ??= [];
-  G.awake ??= freshAwake();
-  G.feed ??= [];
-  G.marks ??= {};
-  G.cool ??= {};
-  G.guard ??= 0;
-  G.paid ??= [];
-  G.contract ??= 0;
-  G.renew ??= false;
-  G.orders ??= [];
-  G.orderDelay ??= 0;
-  G.formCD ??= {};
-  G.pulses ??= [];
-  G.formCounts ??= {};
+
+function restoreRun(state) {
+  G = state;
   G.artQueue = {};
-  const e = boss();
-  // Scale a saved encounter once, retaining its damage and phase rewards.
-  if (e && e.scale == null) {
-    e.scale = bossScale();
-    e.power = max(1, round(e.power * e.scale));
-    if (e.phase) {
-      const ratio = e.hp / e.max;
-      e.max = round(e.max * e.scale);
-      e.hp = max(1, round(e.max * ratio));
-    }
-  }
-  if (e && !e.phase) {
-    const ratio = e.hp / e.max;
-    e.max = bossHealth();
-    e.hp = max(1, round(e.max * ratio));
-    e.phase = ratio > 0.7 ? 1 : ratio > 0.35 ? 2 : 3;
-  }
+  if (!fate().pilot) G.auto = false;
 }
 function battleTick(dt) {
   const p = G.p;
@@ -1225,46 +1181,17 @@ function newRun(binding = 'immortal') {
     haste: 0,
     defense: 0,
     echoes: [],
-    awake: freshAwake(),
-    feed: [],
     marks: {},
     fate: binding,
     auto: !!fates[binding].pilot,
-    cool: {},
-    guard: 0,
-    artQueue: {},
     paid: [],
     contract: 0,
     renew: false,
     orders: [],
     orderDelay: 0,
-    formCD: {},
-    pulses: [],
     formCounts: {},
     rerolls: 0,
-    p: {
-      x: 100,
-      y: 0,
-      depth: 0,
-      vx: 0,
-      vy: 0,
-      dir: 1,
-      hp,
-      max: hp,
-      energy: 25,
-      jumps: 0,
-      dash: 0,
-      cd: 0,
-      atk: 0,
-      combo: 0,
-      chain: 0,
-      cast: 0,
-      hurt: 0,
-      immune: 0,
-      ice: 0,
-    },
-    far: 100,
-    cam: 100 - W * 0.282,
+    p: { hp, max: hp, energy: 25, combo: 0, ice: 0 },
     age: 0,
     stage: 0,
     level: 1,
@@ -1275,16 +1202,9 @@ function newRun(binding = 'immortal') {
     medalHp: merit(3),
     skills: {},
     boons: 0,
-    streak: 0,
     longest: 0,
-    streakTime: 0,
     hits: 0,
-    enemies: [],
-    bullets: [],
-    items: [],
     serial: 0,
-    arena: false,
-    end: 0,
     hint: '',
     hintTime: 0,
     guide: 0,
@@ -1292,7 +1212,7 @@ function newRun(binding = 'immortal') {
     ward: 0,
     fallen: 0,
   };
-  fillStage();
+  startStage();
   meta.runs++;
   grantMark(choice(['focus', 'spark', 'wall', 'bloom', 'frost', 'counter']), false);
   grantMark(choice(['magnet', 'study', 'harvest', 'drain']), false);
@@ -1300,7 +1220,9 @@ function newRun(binding = 'immortal') {
 function spawn(type, x, exit = x + 72) {
   const [hp, power, speed, h] = ENEMIES[type],
     lv = G.stage;
-  const maxHP = round(hp * (1 + lv * 0.43 + lv * lv * 0.06));
+  const king = type === 'boss';
+  const scale = king ? bossScale() : 1;
+  const maxHP = king ? bossHealth(scale) : round(hp * (1 + lv * 0.43 + lv * lv * 0.06));
   const e = {
     id: ++G.serial,
     exit,
@@ -1308,11 +1230,11 @@ function spawn(type, x, exit = x + 72) {
     x,
     depth: 0,
     y: type === 'bat' ? -42 : beasts[type]?.fly ? -29 : 0,
-    h: type === 'boss' ? [65, 74, 82][region()] : h,
+    h: king ? [65, 74, 82][region()] : h,
     dir: -1,
     hp: maxHP,
     max: maxHP,
-    power: round(power * (1 + lv * (type === 'boss' ? 0.075 : 0.16))),
+    power: round(power * (1 + lv * (king ? 0.075 : 0.16))),
     speed: speed * min(1.42, 1 + lv * 0.043),
     state: 'wait',
     t: 0,
@@ -1322,18 +1244,47 @@ function spawn(type, x, exit = x + 72) {
     push: 0,
     seq: 0,
   };
+  if (king) {
+    e.scale = scale;
+    e.phase = 1;
+    e.power = max(1, round(e.power * scale));
+  }
   G.enemies.push(e);
   return e;
 }
 function item(type, x, y = -14, vx = 0, vy = 0) {
   G.items.push({ type, x, y, vx, vy, seed: random() * 6.28, drop: !!vy });
 }
-function fillStage() {
-  G.origin = G.stage * L;
+function startStage() {
+  const p = player();
+  p.depth = p.lift = 0;
+  p.x = roadStart() + 100;
+  p.vx = p.vy = p.y = p.jumps = p.dash = p.atk = p.hurt = p.cast = p.cd = 0;
+  p.dir = 1;
+  p.chain = 0;
+  G.cam = p.x - W * (G.stage ? 0.28 : 0.282);
+  G.far = p.x;
+  p.immune = G.stage ? 1.25 : 0;
+  G.artQueue = {};
+  G.finisher = null;
+  G.awake = freshAwake();
+  G.feed = [];
+  G.pulses = [];
+  G.formCD = {};
+  G.cool = {};
+  G.guard = 0;
+  G.streak = 0;
+  G.streakTime = 0;
+  G.arena = false;
+  G.end = 0;
+  G.bullets = [];
+  G.items = [];
+  G.enemies = [];
   G.seals = 0;
   G.revive = false;
   G.traps = [];
   G.hunted = {};
+  if (G.stage) rewardMark();
   populateStretch(0);
 }
 function populateStretch(index) {
@@ -1403,7 +1354,7 @@ function hint(text, time = 2) {
   G.hintTime = time;
 }
 function fx(type, x, y, life, color, attrs = {}) {
-  if (type === 'slash' || type === 'lift' || type === 'ghost') y += G.p.depth || 0;
+  if (type === 'slash' || type === 'lift' || type === 'ghost') y += G.p.depth;
   effects.push({ type, x, y, life, total: life, color, ...attrs });
 }
 function float(text, x, y, color = '#fff0ad', size = 10) {
@@ -1617,8 +1568,8 @@ function hit(e, mult = 1, dir = 1, melee = false) {
     if (!heavy) {
       if ((G.kills - G.bosses) % 3 === 0) rewardMark();
       const beast = beasts[e.type];
-      if (beast && !G.hunted?.[e.type]) {
-        (G.hunted ??= {})[e.type] = true;
+      if (beast && !G.hunted[e.type]) {
+        G.hunted[e.type] = true;
         if (hasMark(beast.gift)) rewardMark();
         else grantMark(beast.gift);
       }
@@ -1761,7 +1712,7 @@ function reviveHere() {
   save();
 }
 // Ground depth stays independent of jump height. Enemies commit to a lane on windup.
-const withinLane = (e, radius) => abs((G.p.depth || 0) - (e.depth || 0)) <= radius;
+const withinLane = (e, radius) => abs(G.p.depth - (e.depth || 0)) <= radius;
 function swing() {
   const p = player(),
     r = reach() + (p.combo === 3 ? 8 : 0);
@@ -1795,9 +1746,9 @@ function heroStep(dt, controls) {
   const p = player(),
     x = controls.x;
   for (const k of ['hurt', 'immune', 'chain', 'cd', 'ice']) p[k] = max(0, p[k] - dt);
-  const depth = G.auto ? -sign(p.depth || 0) : controls.depth || 0;
+  const depth = G.auto ? -sign(p.depth) : controls.depth || 0;
   p.lift = max(0, (p.lift || 0) - dt);
-  const oldDepth = p.depth || 0;
+  const oldDepth = p.depth;
   p.depth = clamp(oldDepth + depth * 61 * dt, -12, 12);
   if (G.auto && abs(p.depth) < 0.6) p.depth = 0;
   p.sideStep = abs(p.depth - oldDepth) > 0.01;
@@ -1979,7 +1930,7 @@ function enemyStep(e, dt) {
   if (disabled(e)) return;
   if (e.pullTime > 0) {
     e.x += (e.pullTo - e.x) * min(1, dt / e.pullTime);
-    e.depth = p.depth || 0;
+    e.depth = p.depth;
     e.pullTime -= dt;
   }
   e.x += e.push * dt;
@@ -1998,8 +1949,8 @@ function enemyStep(e, dt) {
       e.state = 'wait';
       return;
     }
-    const lane = e.depth || 0;
-    e.depth = lane + clamp((p.depth || 0) - lane, -dt * 36, dt * 36);
+    const lane = e.depth;
+    e.depth = lane + clamp(p.depth - lane, -dt * 36, dt * 36);
     if (e.cd <= 0 && (d < stats[4] || king) && withinLane(e, 5)) {
       const cycle = [
         ['slam', 'rush', 'rain', 'rush'],
@@ -2146,7 +2097,7 @@ function bulletStep(q, dt) {
     const delta = dt * speed;
     if (q.track > 0) {
       q.track -= delta;
-      q.depth = (q.depth || 0) + clamp((G.p.depth || 0) - (q.depth || 0), -delta * 30, delta * 30);
+      q.depth += clamp(G.p.depth - q.depth, -delta * 30, delta * 30);
       const a = Math.atan2(G.p.y - 17 - q.y, G.p.x - q.x);
       q.vx += (cos(a) * 123 - q.vx) * delta * 5;
       q.vy += (sin(a) * 123 - q.vy) * delta * 5;
@@ -2189,7 +2140,7 @@ function beginArena(gate) {
   G.enemies = [];
   G.bullets = [];
   const e = spawn('boss', gate + 123);
-  prepareBattle();
+  G.artQueue = {};
   e.cd = 1.15;
   burst(e.x, -22, '#ff7432', 26);
   Sound.scene('boss');
@@ -2200,35 +2151,10 @@ function beginArena(gate) {
 function nextStage() {
   G.stage++;
   clearStates();
-  G.finisher = null;
-  G.awake = freshAwake();
-  G.feed = [];
   purify(true);
-  G.oil = false;
-  G.pulses = [];
-  G.formCD = {};
-  G.cool = {};
-  G.guard = 0;
-  G.streak = 0;
-  G.streakTime = 0;
-  G.arena = false;
-  G.end = 0;
-  G.bullets = [];
-  G.items = [];
-  G.enemies = [];
   effects = [];
   shake = flash = 0;
-  const p = player();
-  p.depth = p.lift = 0;
-  p.x = G.stage * L + 100;
-  p.vx = p.vy = p.y = p.jumps = p.dash = p.atk = p.hurt = p.cast = p.cd = 0;
-  p.dir = 1;
-  p.chain = 0;
-  G.cam = p.x - W * 0.28;
-  G.far = p.x;
-  p.immune = 1.25;
-  rewardMark();
-  fillStage();
+  startStage();
   hint('第 ' + (G.stage + 1) + ' 境  ·  ' + regions[region()]);
 }
 const rerollPrice = 5;
