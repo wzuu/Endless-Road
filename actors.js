@@ -171,6 +171,138 @@
     .xxxxxx
   `,
   );
+  let worn = [0,0,0,0,0];
+  const dress = (look) => { worn = look; };
+  const tints = [ice, '#69fff2', '#ffbc49', '#d999ff', '#98baff'];
+  const shades = [ink, '#117b93', '#bd3f2a', '#6034a0', '#3d55be'];
+  const heads = [
+    mask,
+    part(-12,-25,`
+      ...xxx........xxx
+      ..xWWx.......xWWx
+      ..xWiWx.....xWiWx
+      ...xWiWx...xWiWWx
+      ...xWiWx...xWiWx
+      ....xWiWx.xWiWx
+      ....xWiWx.xWiWx
+      .....xWWxxxWWx
+      ....xWWWaaaWWWxx
+      ...xWWWaaiiaWWWWx
+      ..xWWwaaiiiiawWWWx
+      .xWWwmwwaiuawwwWWx
+      .xWwmwWWwuwWWwwwwx
+      xWwmxWWWWiWWWxWwwx
+      .xmmwxxWWWWWxWwwx
+      .xwmwxixWWWxixwwx
+      xwwmwwxxWWWxxwwwx
+      .xwmwwWWWhWWWwwx
+      ..xwmwwWWWWWwwx
+      ...xxmmmwwwmmxx
+      .....xxmmmmxx
+      .......xxxx
+    `),
+    part(-14,-21,`
+      ....xx...xxx...xx
+      ...xgox.xggox.xogx
+      ...xoogxgGgggxxgox
+      ..xxooggGGGgggggoxx
+      .xgogGGggoggGggggogx
+      .xogggggoroggggggox
+      xgggoooogGgooooggggx
+      .xgogGGggoggGGGgogox
+      xgoxxxxxgggxxxxxxggx
+      .xggxGWxxgxxWGxxgogx
+      xooggxxxggggxxxgggx
+      .xogggoowwwwoogggox
+      xggogowwwxxwwwoogogx
+      .xxogowWxxxxWwogoxx
+      ..xoggooWxxWooggox
+      .xogoogwwwwwwgoox
+      ..xxoogggggggoxx
+      ....xxoogggoxx
+      ......xxooxx
+      ........xx
+    `),
+    part(-14,-21,`
+      ..xx....xx
+      ..xnx...xvx...xx
+      ...xnnxxxvnxxxvx
+      .xxxnnbnnbbbnvvxx
+      ..xnbbccbbnbbnnnx
+      xxnnbcvnbbnnnbbbnx
+      .xnbbnnnnbbnnnccbnx
+      .xnnbbbnnnnbbbnnnnx
+      xxnbnvvbbbnnnnnvvvx
+      .xnnvxxxnbbbbbxxxvx
+      xnbnvxGGxxnnxxGGxnx
+      .xnnvvxxxnggooxxnnx
+      ..xnnnvvxgGGgggggox
+      .xnbbbbbnxgggoooooox
+      ..xnnnbbnvxgoxxxxxx
+      ...xnbnnnbxxxxnx
+      ..xxvvnbnnnnnvx
+      .....xxvvvvvxx
+      .......xxxxx
+    `),
+    part(-14,-23,`
+      ..xx..............xx
+      ..xgx..x.....x...xgx
+      ...xgxxgx...xgxxxgx
+      ...xggggx...xgggggx
+      ....xggox...xoggox
+      ...xxooxxiiixxooxx
+      x..xiiiaaaaaiiiiix..x
+      xixaiiittuutttiiiaxix
+      .xaiitttiaaittttiiix
+      xxiuutttiaaittttuixx
+      .xuiittttiittttiiux
+      xuaixxxuutttuuuxxxiax
+      .xutxGGxxuuuuxxGGxtux
+      .xittxxxuuaauuxxxtiix
+      xaiuuiiuwaaaawiiuuiiax
+      .xxiiuuaaxxxxaauuiixx
+      ...xiuuwwaaawwwuuix
+      ..xuxuiiwaaawiixuux
+      .xx..xxuiwiwiuxx..xx
+      .......xxiiixx
+      .........xxx
+    `),
+  ];
+  function ornaments(c, x, h, t, look) {
+    const [wing,, , , aura] = look;
+    if (aura) for (let i=0;i<5+aura;i++) {
+      const a = i*2.4+t*(1+aura*.25);
+      const px=x+22*cos(a), py=h+16-((i*13+t*18)%42);
+      rect(c, shades[aura], px-1, py-1, 3, 3);
+      rect(c, tints[aura], px, py, i%2+1, 1);
+      if (aura===4) rect(c, ice, px, py-2, 1, 4);
+    }
+    if (!wing) return;
+    for (let j=0;j<2;j++) {
+      const span=(j ? 1 : .67)*(1+wing*.07), flap=sin(t*5)*5;
+      for(let i=6;i>=0;i--) {
+        const d=wing===3 ? 21+7*cos(i*1.12) : 30-i*2;
+        const u=x-span*d, v=h+5+span*(-23+i*5+flap);
+        line(c,ink,x,h+3,u,v,5);
+        line(c,j ? shades[wing] : '#384470',x,h+3,u,v,3);
+        line(c,j ? tints[wing] : '#a2bed3',x-6,h+1,u,v-1,1);
+        if (wing===4 || wing===2) rect(c,ice,u-2,v-2,2,2);
+      }
+    }
+  }
+  function crown(c,x,y,id) {
+    if (!id) return;
+    for (let i=-6;i<=6;i++) {
+      const a=Math.abs(i);
+      const size=2+(a===6?3:a===0?4+id:a===3?id:0);
+      rect(c,ink,x+i,y-size-1,1,size+2);
+      rect(c,gold,x+i,y-size,1,size);
+      rect(c,ice,x+i,y-size);
+    }
+    rect(c,shades[id],x-2,y-4,5,4);
+    rect(c,tints[id],x-1,y-5,3,5);
+    rect(c,ice,x,y-4);
+  }
   function scarf(c, x, y, t, speed) {
     const span = speed ? 32 : 24;
     for (let i = span; i >= 0; --i) {
@@ -192,7 +324,7 @@
       }
     }
   }
-  function blade(c, x, y, angle, time) {
+  function blade(c, x, y, angle, time, id) {
     const a = cos(angle),
       b = sin(angle);
     const X = (d) => x + a * d,
@@ -210,6 +342,15 @@
     line(c, ink, X(4) + b * 3, Y(4) - a * 3, X(4) - b * 3, Y(4) + a * 3, 3);
     line(c, gold, X(4) + b * 3, Y(4) - a * 3, X(4) - b * 3, Y(4) + a * 3);
     rect(c, gold, X(-6) - 0.5, Y(-6) - 0.5, 2, 2);
+    if (id) {
+      const w = [0,2,4,3,5][id], end=26+id;
+      line(c,shades[id],X(6),Y(6),X(end),Y(end),w);
+      line(c,tints[id],X(6)+b,Y(6)-a,X(end)+b,Y(end)-a,2);
+      if(id===3) line(c,tints[id],X(end),Y(end),X(20)+b*11,Y(20)-a*11,3);
+      if(id===4) for(const offset of [-4,4])
+        line(c,tints[id],X(9)+b*offset,Y(9)-a*offset,X(22),Y(22),1);
+      for (let i=8;i<end;i+=5) rect(c,ice,X(i),Y(i));
+    }
     const d = (time * 24) % 78;
     if (d > 6 && d < 24) {
       rect(c, '#d7ffff', X(d) - 2, Y(d), 5, 1);
@@ -217,7 +358,7 @@
     }
   }
   const clamp = (f) => Math.max(0, Math.min(1, f));
-  function hero(c, x, y, dir, pose = 'idle', phase = 0, t = 0) {
+  function hero(c, x, y, dir, pose = 'idle', phase = 0, t = 0, look = worn) {
     begin(c, x, y, dir);
     const run = pose === 'run',
       air = pose === 'jump' || pose === 'fall';
@@ -248,6 +389,7 @@
     const frontY = run ? Math.min(0, -sin(step) * 4) : air ? -4 : 0;
     const backY = run ? Math.min(0, sin(step) * 4) : dash ? -2 : 0;
     const lean = round(bend);
+    ornaments(c, lean-3, h, f, look);
     scarf(c, lean - 5, h - 2, f, dash || run || lunge || air);
     line(c, ink, 0, h + 7, pace, frontY - 5, 6);
     line(c, ink, -1, h + 7, -pace - 1, backY - 5, 6);
@@ -306,7 +448,7 @@
       handX = 7 + lean + cos(angle) * 5 - recover * 6;
       handY = h + 5 + sin(angle) * 4 + recover * 4;
     }
-    blade(c, handX, handY, angle, t);
+    blade(c, handX, handY, angle, t, look[3]);
     const shoulder = lean - 5;
     line(c, ink, shoulder, h + 5, handX, handY, 6);
     line(c, '#254069', shoulder, h + 5, handX, handY, 4);
@@ -316,7 +458,8 @@
     rect(c, gold, handX - 2, handY - 2, 2, 3);
     rect(c, '#9cc5d7', handX, handY - 2, 2, 2);
     rect(c, ink, handX, handY + 1, 2, 1);
-    mask(c, lean + 1, h + 1);
+    heads[look[1]](c, lean + 1, h + 1);
+    crown(c,lean+1,h-(look[1]===1?17:15),look[2]);
     collar(c, lean, h + 1);
     c.restore();
   }
@@ -364,7 +507,14 @@
     rect(c, '#205063', 0, 0, 32, 32);
     rect(c, '#27798a', 0, 19, 32, 13);
     rect(c, '#56bbbf', 0, 26, 32, 6);
-    face(c, 0, 0);
+    if (!worn[1]) face(c, 0, 0);
+    else {
+      c.save();
+      c.scale(1.25,1.25);
+      heads[worn[1]](c,15,26);
+      c.restore();
+    }
+    crown(c,17,9,worn[2]);
     c.restore();
   }
   // Twilight creatures.
@@ -1453,5 +1603,5 @@
     if (type === 'mage') mage(c, pose, phase, t);
     c.restore();
   }
-  window.Actors = { hero, portrait, enemy };
+  window.Actors = { hero, portrait, enemy, dress };
 })();

@@ -1340,83 +1340,27 @@ h2:after {
   margin-top: 8rem;
 }
 /* Solo skill reveal: a foil sweep and a short burst behind the card. */
-.panel.level.confirmed {
-  width: 126rem;
-  padding: 0;
-  border-color: var(--tone);
-  animation: reveal 0.45s both;
-  box-shadow:
-    0 0 0 2rem #25162a,
-    0 0 0 3rem #ffde93,
-    0 0 32rem var(--tone);
+.flight {
+  position: absolute;
+  width: 108rem;
+  translate: -50% -50%;
+  z-index: 4;
+  color: var(--tone);
+  pointer-events: none;
+  filter: drop-shadow(0 0 6rem var(--tone));
 }
-.confirmed .option {
+.flight .option {
+  position: relative;
   width: 100%;
   overflow: hidden;
-  pointer-events: none;
-  padding: 13rem 8rem 10rem;
-  gap: 7rem;
   background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--tone) 30%, #27213d), #18152a 80%);
 }
-.panel.confirmed:after {
-  display: none;
-}
-.confirmed .option i {
-  width: 39rem;
-  height: 39rem;
-  color: var(--tone);
-  filter: drop-shadow(0 0 5rem var(--tone));
-}
-.confirmed .option svg {
-  width: 27rem;
-  height: 27rem;
-}
-.confirmed .option b {
-  color: #ffe397;
-  font-size: 9rem;
-}
-.confirmed .option:after {
+.flight .option:after {
   content: '';
   position: absolute;
   inset: -50% -80%;
   background: linear-gradient(115deg, transparent 42%, #fff9ce88 48%, #fff6 50%, transparent 55%);
-  animation: foil 0.4s ease-out both;
-}
-.confirmed:before {
-  top: 50%;
-  left: 50%;
-  width: 310rem;
-  height: 310rem;
-  translate: -50% -50%;
-  z-index: -1;
-  box-shadow: none;
-  background: repeating-conic-gradient(var(--tone) 0deg 2deg, transparent 4deg 15deg);
-  mask-image: radial-gradient(black 29%, transparent 68%);
-  animation: rays 0.5s ease-out both;
-}
-.panel.level.confirmed.leaving {
-  animation: learnOut 0.18s forwards;
-}
-@keyframes learnOut {
-  to {
-    opacity: 0;
-    translate: 0 -6rem;
-  }
-}
-@keyframes reveal {
-  0% {
-    transform: perspective(360rem) rotateY(-55deg) scale(0.8);
-  }
-  30% {
-    transform: scale(1.055);
-  }
-  56%,
-  92% {
-    transform: scale(1);
-  }
-  100% {
-    transform: scale(0.97);
-  }
+  animation: foil .45s ease-out both;
 }
 @keyframes foil {
   from {
@@ -1424,17 +1368,6 @@ h2:after {
   }
   to {
     translate: 60%;
-  }
-}
-@keyframes rays {
-  from {
-    scale: 0.5;
-    opacity: 1;
-  }
-  to {
-    scale: 1.15;
-    opacity: 0;
-    rotate: 63deg;
   }
 }
 #traits {
@@ -1500,16 +1433,7 @@ h2:after {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .panel.level.confirmed,
-  .confirmed:before,
-  .confirmed .option:after,
-  #finisher {
-    animation: none;
-  }
-  .confirmed:before,
-  .confirmed .option:after {
-    display: none;
-  }
+  #finisher, .flight .option:after { animation: none; }
 }
 #markBar i {
   color: #9ff4f0;
@@ -2068,15 +1992,6 @@ h2:after {
   padding: 10rem 14rem;
 }
 .profile h2, .profile .numbers { margin-block: 4rem; }
-.profile .train {
-  flex-direction: column;
-  height: 30rem;
-  color: #ffda84;
-  gap: 1rem;
-}
-.profile .train small { color: #e2d7ee; font-size: 7.5rem; }
-.profile .train:disabled { opacity: .8; }
-.profile .row { margin-top: 5rem; }
 .training .statLink { flex: 2; color: #ffe193; }
 .panel.market { width: 450rem; max-width: none; scale: min(var(--fit), var(--pad)); padding: 6rem 9rem; }
 .market .sealGrid button {
@@ -2156,3 +2071,67 @@ h2:after {
 .goal.earned strong, .goal.earned b { color: #ffda84; }
 .goal.earned i { background: #dfab56; }
 .panel.achievements p { font-size: 8rem; margin-top: 5rem; }
+
+.panel.story {
+  width: 376rem;
+  padding: 10rem 16rem;
+  background: linear-gradient(130deg, #392839, #1a172d 70%);
+}
+.story h2 { margin-bottom: 6rem; }
+.scrollSky {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  height: 57rem;
+  padding: 6rem 10rem;
+  background-size: cover;
+  background-position: center 43%;
+  border: 1rem solid #b58654;
+  color: #ffe2a5;
+  text-shadow: 0 1rem 2rem #100d25;
+  font-size: 9rem;
+}
+.scrollSky strong { font-size: 12rem; letter-spacing: 1rem; }
+.panel.story p {
+  margin: 5rem 1rem 0;
+  color: #ffeeda;
+  font-size: 9.5rem;
+  line-height: 1.52;
+  text-align: left;
+}
+.story .row { margin-top: 7rem; font-size: 9rem; color: #f0cb8b; }
+.story .row button { height: 21rem; min-width: 62rem; }
+
+.menuGrid, .statSummary, .tiers, .closet {
+  display: grid;
+  gap: 4rem;
+  grid-template-columns: repeat(4, minmax(0,1fr));
+}
+.menuGrid .sub { min-width: 0; height: 20rem; font-size: 8.5rem; padding: 0; }
+.panel.pause { width: 380rem; padding: 10rem 12rem; }
+.pause h2 { margin-bottom: 5rem; }
+.statSummary, .tiers { grid-template-columns: repeat(5, minmax(0,1fr)); margin: 6rem 0; }
+.statSummary span { padding: 5rem 1rem; background: #1c1829; color: #decab7; font-size: 9rem; }
+.statSummary b { display: block; color: #ffda7e; }
+.numbers { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.numbers span { height: 31rem; flex-direction: column; white-space: nowrap; gap: 2rem; padding: 4rem; }
+.numbers b { font-size: 10rem; }
+.fateCard { width: 125rem; margin: 8rem auto; border: 1rem solid var(--color); padding: 10rem; background: #14142a; color: var(--color); }
+.fateCard svg { width: 26rem; height: 26rem; }
+.fateCard h3 { color: inherit; margin: 4rem; }
+.fateCard strong { display: block; margin-top: 6rem; font-size: 9rem; }
+.panel.training { display: block; margin: 0; }
+.panel.training .line, .tactics .line { height: 33rem; }
+.panel.training .sub, .tactics .sub { height: 22rem; }
+.panel.achievements { width: 408rem; padding: 9rem 12rem; }
+.achievements .goal { height: 23rem; font-size: 8rem; grid-template-columns: 17rem 65rem 1fr auto; }
+.tiers .school { height: 18rem; font-size: 8rem; color: #eee1da; }
+.tiers .selected, .garment.selected { color: #ffdc80; border-color: #ffcd7a; background: #58362e; }
+.panel.wardrobe { width: 355rem; padding: 10rem 14rem; }
+.wardrobe h2 { margin-bottom: 5rem; }
+.closet { grid-template-columns: 1.15fr 1fr; margin-bottom: 6rem; align-items: center; }
+.closet canvas { display: block; width: 100%; background: radial-gradient(#524464,#151629 70%); }
+.garment { width: 100%; height: 23rem; border: 1rem solid #64546b; background: #221e32; padding: 0 7rem; margin: 2rem 0; justify-content: space-between; font-size: 9rem; }
+.garment small { font-size: 7rem; color: #d3bfae; }
+.wardrobe .row { margin-top: 5rem; }
+.wardrobe .primary { height: 21rem; }
