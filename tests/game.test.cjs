@@ -882,3 +882,18 @@ test('A surviving enemy cannot be erased by the boss entrance', () => {
   `));
   assert.ok(run("hit(foe,999);advance(3);G.arena&&boss()"));
 });
+
+test('Static cosmetics keep all original rewards and only open new characters and blades', () => {
+  const run = game();
+  const catalog = fs.readFileSync(path.resolve(__dirname, '../regalia.js'),'utf8');
+  run('globalThis.window=globalThis;'+catalog);
+  assert.equal(run('wardrobe[1].length'),14);
+  assert.equal(run('wardrobe[3].length'),14);
+  assert.equal(run('wardrobe[1][2]'), '赤狐');
+  assert.equal(run('wardrobe[3][6]'), '星陨');
+  for(let i=0;i<5;i++){
+    for(let id=1;id<=12;id++) {
+      assert.equal(run('unlocked('+i+','+id+')'),[1,3].includes(i) && id>=5 && id<12);
+    }
+  }
+});
