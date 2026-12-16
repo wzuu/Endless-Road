@@ -60,7 +60,7 @@ const keyGroups = [
       shareLink: ['分享链接', 'Digit7'],
       story: ['故事卷轴', 'Digit8'],
       wardrobe: ['行装阁', 'Digit9'],
-      board: ['天地榜', 'BracketLeft'],
+      ...(globalThis.Realm ? { board: ['天地榜', 'BracketLeft'] } : {}),
     },
   ],
 ];
