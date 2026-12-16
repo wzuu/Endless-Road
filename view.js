@@ -383,7 +383,8 @@ function heroView(p) {
   }
 }
 function effectView(a) {
-  const { x, y, color, r, dir } = a,
+  const { x, y, r, dir } = a,
+    color = (a.type==='slash' || a.type==='lift') ? window.Regalia?.trail(meta.outfit[3]) || a.color : a.color,
     f = 1 - a.life / a.total;
   c.save();
   c.translate(round(x), round(y));

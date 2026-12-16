@@ -95,7 +95,7 @@ const wardrobe = [
 const heroTraits = ['灵力初始 25', '移速 +6%', '攻击 +6%', '攻速 +6%', '减伤 +5%'];
 const heroId = () => meta.outfit?.[1] || 0;
 const goalId = (i, j, t) => i + '/' + j + '/' + t;
-const unlocked = (i, t) => !t || chapters[i][4].some((_, j) => meta.medalGoals?.[goalId(i,j,t)]);
+const unlocked = (i, t) => !t || (t >= 5 ? !!globalThis.Regalia?.has(i,t) : chapters[i][4].some((_, j) => meta.medalGoals?.[goalId(i,j,t)]));
 function awardProgress() {
   const values = milestones();
   const sum = (kind, pool) => Object.keys(pool).reduce((n,k) => n + (meta.journal?.[kind + '/' + k] || 0), 0);
