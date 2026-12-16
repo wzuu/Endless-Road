@@ -15,20 +15,25 @@ const local = origin === 'http://127.0.0.1:'+port;
 if (!local && !/^https:\/\/[a-z0-9.-]+$/.test(origin)) throw Error('Use HTTPS or loopback');
 const data = process.env.DATA_DIR || path.join(__dirname,'data');
 fs.mkdirSync(data,{recursive:true,mode:0o700});
-const db = new DatabaseSync(path.join(data,'world.sqlite'));
+const file = path.join(data,'world.sqlite');
+const db = new DatabaseSync(file);
+const rankings = require('./rankings.cjs')(file);
 db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
 CREATE TABLE IF NOT EXISTS players(
  id INTEGER PRIMARY KEY, digest TEXT NOT NULL UNIQUE, nickname TEXT, changed INTEGER DEFAULT 0,
  joined INTEGER DEFAULT 1, state TEXT DEFAULT '{}');
+CREATE TABLE IF NOT EXISTS recovery(
+ player INTEGER PRIMARY KEY, digest TEXT NOT NULL UNIQUE);
 CREATE TABLE IF NOT EXISTS best(
  player INTEGER NOT NULL, fate TEXT NOT NULL, distance INTEGER, kills INTEGER, bossKills INTEGER,
  PRIMARY KEY(player,fate));`);
 const lookup = db.prepare('SELECT id,nickname,changed,joined FROM players WHERE digest=?');
 const account = db.prepare('SELECT state FROM players WHERE id=?');
-const store = db.prepare('UPDATE players SET state=? WHERE id=?');
+const store = db.prepare('UPDATE players SET state=:state WHERE id=:id AND state<>:state');
 const record = db.prepare(`INSERT INTO best VALUES(?,?,?,?,?)
  ON CONFLICT(player,fate) DO UPDATE SET distance=max(distance,excluded.distance),
- kills=max(kills,excluded.kills),bossKills=max(bossKills,excluded.bossKills)`);
+ kills=max(kills,excluded.kills),bossKills=max(bossKills,excluded.bossKills)
+ WHERE excluded.distance>distance OR excluded.kills>kills OR excluded.bossKills>bossKills`);
 const sessions = new Map(), rates = new Map();
 const hash = v=>createHash('sha256').update(v).digest('hex');
 function identify(req) {
@@ -59,20 +64,43 @@ function allowed(req,kind,max) {
   return n<=max;
 }
 setInterval(()=>rates.clear(),60000).unref();
-function ranking(url,p) {
+async function ranking(url,p) {
   const metric=url.searchParams.get('metric')||'distance', fate=url.searchParams.get('fate');
   if(!['distance','kills','bossKills'].includes(metric) ||
      (fate!==null && !['immortal','genius','banner','all'].includes(fate))) return null;
-  const mine=url.pathname.endsWith('/me');
-  const sql=`WITH choices AS (
-   SELECT player,fate,${metric} AS score, row_number() OVER(PARTITION BY player ORDER BY ${metric} DESC,fate) AS pick
-   FROM best WHERE ${metric}>0 AND (? IS NULL OR fate=?)),
-   ranks AS (SELECT row_number() OVER(ORDER BY score DESC,player) AS rank,player AS playerId,nickname,fate,score
-    FROM choices JOIN players ON players.id=player WHERE pick=1)
-    SELECT * FROM ranks ${mine?'WHERE playerId=?':''} ORDER BY rank LIMIT 100`;
-  const items=db.prepare(sql).all(fate,fate,...(mine?[p.id]:[]));
-  for (const row of items) row.nickname=displayName(row.nickname,row.playerId);
-  return {metric,fate,items};
+  const rows=await rankings.query(metric,fate,p.id);
+  for(const row of rows) row.nickname=displayName(row.nickname,row.playerId);
+  const mine=rows.find(row=>row.playerId===p.id) || null;
+  if(url.pathname.endsWith('/me')) return {metric,fate,items:mine?[mine]:[]};
+  return {metric,fate,items:rows.slice(0,100),mine};
+}
+function cookie(res,token) {
+  res.setHeader('Set-Cookie','wjzl_sid='+token+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000'+(local?'':'; Secure'));
+}
+function disconnect(id) {
+  const session=sessions.get(id);
+  if(!session) return;
+  session.close();
+  session.ws.close(4001,'session changed');
+}
+function recover(res,p,code) {
+  if(typeof code!=='string' || !/^[0-9a-f]{32}$/.test(code)) return false;
+  const digest=hash(code);
+  const target=db.prepare('SELECT player FROM recovery WHERE digest=?').get(digest)?.player;
+  if(!target || target===p.id) return false;
+  // Flush both sessions before changing ownership. Keep the code usable on a failed save.
+  disconnect(target);
+  disconnect(p.id);
+  const token=randomBytes(32).toString('hex');
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if(!db.prepare('DELETE FROM recovery WHERE player=? AND digest=?').run(target,digest).changes)
+      throw Error('Expired recovery');
+    db.prepare('UPDATE players SET digest=? WHERE id=?').run(hash(token),target);
+    db.exec('COMMIT');
+  } catch(error) { db.exec('ROLLBACK'); throw error; }
+  cookie(res,token);
+  return true;
 }
 const app=http.createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
@@ -100,20 +128,35 @@ const app=http.createServer(async(req,res)=>{
         const id=db.prepare('INSERT INTO players(digest) VALUES(?)').run(digest).lastInsertRowid;
         db.prepare('UPDATE players SET nickname=? WHERE id=?').run('无名剑客'+id,id);
         p=lookup.get(digest);
-        res.setHeader('Set-Cookie','wjzl_sid='+token+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000'+(local?'':'; Secure'));
+        cookie(res,token);
       }
       return reply(200,profile(p));
     }
     if(!p) return reply(401);
     if(req.method==='GET' && ['/api/v1/leaderboard','/api/v1/leaderboard/me'].includes(route)) {
-      const result=ranking(url,p);
+      const result=await ranking(url,p);
       return result?reply(200,result):reply(400);
     }
-    if(req.method==='PATCH' && route==='/api/v1/players/me') {
+    const recovery=req.method==='POST' && route==='/api/v1/recovery';
+    if(recovery || (req.method==='PATCH' && route==='/api/v1/players/me')) {
       let body='';
       req.setEncoding('utf8');
       for await(const chunk of req) {body+=chunk;if(body.length>512)return reply(413);}
-      const {nickname}=JSON.parse(body);
+      const payload=JSON.parse(body);
+      if(!payload || typeof payload!=='object') return reply(400);
+      if(identify(req)?.id!==p.id || (recovery && payload.playerId!==p.id)) return reply(401);
+      if(recovery) {
+        if(!allowed(req,'recovery',10)) return reply(429);
+        if(payload.action==='issue') {
+          const code=randomBytes(16).toString('hex');
+          db.prepare('INSERT INTO recovery VALUES(?,?) ON CONFLICT(player) DO UPDATE SET digest=excluded.digest')
+            .run(p.id,hash(code));
+          return reply(200,{code});
+        }
+        if(payload.action==='restore' && recover(res,p,payload.code)) return reply(200,{ok:true});
+        return reply(400);
+      }
+      const {nickname}=payload;
       if(nicknameError(nickname)) return reply(400);
       const now=Date.now();
       if(!db.prepare('UPDATE players SET nickname=?,changed=? WHERE id=? AND changed<=?')
@@ -121,27 +164,42 @@ const app=http.createServer(async(req,res)=>{
       return reply(200,{nickname});
     }
     reply(404);
-  } catch { reply(400); }
+  } catch(error) {
+    if(error instanceof SyntaxError) return reply(400);
+    console.error('Request failed:',error.message);
+    reply(503);
+  }
 });
 const sockets = new WebSocketServer({noServer:true,maxPayload:512,perMessageDeflate:{threshold:256}});
 app.on('upgrade',(req,socket,head)=>{
-  const p=identify(req);
-  if(!p || req.url!=='/play' || req.headers.origin!==origin || !allowed(req,'connect',60)) return socket.destroy();
-  sockets.handleUpgrade(req,socket,head,ws=>attach(ws,p));
+  try {
+    const p=identify(req);
+    if(!p || req.url!=='/play' || req.headers.origin!==origin || !allowed(req,'connect',60)) return socket.destroy();
+    sockets.handleUpgrade(req,socket,head,ws=>{
+      ws.on('error',()=>ws.terminate());
+      try { attach(ws,p); }
+      catch(error) { console.error('Load failed:',error.message); ws.close(1011); }
+    });
+  } catch(error) { console.error('Upgrade failed:',error.message); socket.destroy(); }
 });
 function attach(ws,p){
-  const old=sessions.get(p.id);
-  if(old){ old.close();old.ws.close(4001,'another tab'); }
+  disconnect(p.id);
   const game=engine(JSON.parse(account.get(p.id).state));
   let last=performance.now(), sent=last, committed=last, fullAt=last, limit=120, alive=true;
   const own=()=>sessions.get(p.id)?.ws===ws;
+  function failed(error) {
+    console.error('Session failed:',p.id,error.message);
+    if(own()) sessions.delete(p.id);
+    ws.close(1011,'session error');
+  }
   function persist(){
     const medals=game.commit();
+    const state=JSON.stringify(game.snapshot());
+    const s=game.score();
     db.exec('BEGIN');
     try {
-      const s=game.score();
       if(p.joined && s) record.run(p.id,s.fate,s.distance,s.kills,s.bossKills);
-      store.run(JSON.stringify(game.snapshot()),p.id);
+      store.run({state,id:p.id});
       db.exec('COMMIT');
     }catch(error){db.exec('ROLLBACK');throw error;}
     committed=performance.now();
@@ -162,8 +220,10 @@ function attach(ws,p){
   }
   function close(){
     if(!own())return;
-    sessions.delete(p.id);
-    persist();
+    try {
+      if(game.dirty || game.mode==='run') persist();
+      sessions.delete(p.id);
+    } catch(error) { failed(error); throw error; }
   }
   function tick(now){
     const was=game.mode;
@@ -174,14 +234,16 @@ function attach(ws,p){
       send(true,medals[0]);
     } else if(was==='run' && now-sent>=46) send(now-fullAt>=2000);
   }
-  sessions.set(p.id,{ws,close,tick,heartbeat(){
+  sessions.set(p.id,{ws,close,tick,failed,heartbeat(){
     if(!alive) return ws.terminate();
     alive=false;ws.ping();
   },reset(){limit=120}});
   ws.on('pong',()=>{alive=true});
-  ws.on('close',close);
-  ws.on('error',()=>ws.terminate());
+  ws.on('close',()=>{ try { close(); } catch { /* failed() already logged the save error */ } });
   ws.on('message',(bytes,binary)=>{
+    try { handleMessage(bytes,binary); } catch(error) { failed(error); }
+  });
+  function handleMessage(bytes,binary){
     if(!own()) return;
     if(binary || --limit<0) return ws.close(1008);
     let msg;
@@ -198,20 +260,27 @@ function attach(ws,p){
     const medals=persist();
     send(true,cmd==='write'?'已存入云端':cmd==='read'?'已读档 · 此分支不参榜':medals[0],cmd);
     last=performance.now();
-  });
-  game.commit();
-  send(true);
+  }
+  try { game.commit(); send(true); } catch(error) { failed(error); }
 }
 setInterval(()=>{
   const now=performance.now();
   for(const s of sessions.values()) {
-    try {s.tick(now)} catch(error){console.error(error.message);s.ws.terminate()}
+    try {s.tick(now)} catch(error){s.failed(error)}
   }
 },8).unref();
 setInterval(()=>{for(const s of sessions.values())s.reset()},1000).unref();
-setInterval(()=>{for(const s of sessions.values())s.heartbeat()},15000).unref();
+setInterval(()=>{
+  for(const s of sessions.values()) {
+    try { s.heartbeat(); } catch(error) { s.failed(error); }
+  }
+},15000).unref();
 function shutdown(){
-  for(const s of sessions.values()){s.close();s.ws.terminate()}
+  for(const s of sessions.values()){
+    try { s.close(); } catch { process.exitCode=1; }
+    s.ws.terminate();
+  }
+  rankings.close();
   app.close(()=>db.close());
 }
 process.once('SIGTERM',shutdown);

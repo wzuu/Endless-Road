@@ -51,6 +51,7 @@ const Board = (() => {
   function layout() {
     return panelTitle('天地榜', `
       <div id="ranks">
+        <div class="rankContent">
         ${tabs('metric', Object.entries(metrics))}
         ${tabs('filter', [['','全部'], ...Object.entries(fates).map(([id,f])=>[id,f.name])])}
         <div class="rankRow rankHead"><span>名次</span><span>玩家昵称</span><span>命格</span><span>成绩</span></div>
@@ -61,11 +62,29 @@ const Board = (() => {
           <div class="rankProfile"><strong></strong><small></small></div>
           <button data-task="edit">修改昵称</button>
           <button data-task="toggle"></button>
+          <button data-task="account">换设备</button>
           <button data-task="refresh">刷新</button>
         </div>
         <form hidden><input aria-label="昵称" placeholder="2～12 字昵称" autocomplete="off" maxlength="24">
           <button type="submit">确认修改</button><button type="button" data-task="cancel">取消</button></form>
         <div class="rankNotice" role="status"></div>
+        </div>
+        <section hidden class="transfer">
+          <h3>跨设备恢复</h3>
+          <p>原设备生成一次性恢复码，请私下保存。重新生成会使旧码失效。</p>
+          <div class="rankTools">
+            <button data-task="issue">生成恢复码</button>
+            <input aria-label="新恢复码" readonly autocomplete="off" placeholder="仅在此处显示一次">
+            <button data-task="copy" disabled>复制</button>
+          </div>
+          <p>新设备输入恢复码。切换前请备份当前身份，两个账号的进度不会合并。</p>
+          <div class="rankTools">
+            <input type="password" aria-label="输入恢复码" autocomplete="off" placeholder="粘贴恢复码" maxlength="48">
+            <button data-task="restore">恢复账号</button>
+            <button data-task="return">返回榜单</button>
+          </div>
+          <div role="status">恢复成功后，原设备退出。请在新设备重新生成恢复码。</div>
+        </section>
       </div>`);
   }
   function showProfile() {
@@ -101,16 +120,17 @@ const Board = (() => {
     }
     return row;
   }
-  async function query(m, f, mine) {
+  async function query(m, f) {
     const params = new URLSearchParams({metric:m, limit:'100'});
     if (f) params.set('fate', f);
-    const data = await request('/leaderboard' + (mine ? '/me' : '') + '?' + params);
+    const data = await request('/leaderboard?' + params);
+    const valid = item => integer(item?.rank) && item.rank > 0 && integer(item.playerId) &&
+      validName(item.nickname) && Object.hasOwn(fates, item.fate) && (!f || item.fate === f) && integer(item.score);
     if (data?.metric !== m || data.fate !== (f || null) || !Array.isArray(data.items) ||
-        data.items.length > 100 || !data.items.every(item => integer(item?.rank) && item.rank > 0 &&
-          integer(item.playerId) && validName(item.nickname) && Object.hasOwn(fates, item.fate) &&
-          (!f || item.fate === f) && integer(item.score) && (!mine || item.playerId === player.playerId)))
+        data.items.length > 100 || !data.items.every(valid) ||
+        (data.mine !== null && (!valid(data.mine) || data.mine.playerId !== player.playerId)))
       throw failure(502);
-    return data.items;
+    return data;
   }
   async function refresh() {
     const ticket = ++revision;
@@ -123,23 +143,66 @@ const Board = (() => {
     mine.textContent = '我的名次 · 查询中';
     showProfile();
     notice(status());
-    const publicRows = query(metric, fateFilter, false).then(items => {
+    try {
+      const {items, mine:item} = await query(metric, fateFilter);
       if (!valid()) return;
       if (!items.length) list.textContent = '暂无人登榜';
       else list.replaceChildren(...items.map(item => rankRow(item)));
-    }).catch(error => { if (valid()) list.textContent = errorText(error); });
-    try {
-      const [item] = await query(metric, fateFilter, true);
-      if (!valid()) return;
       if (item) mine.replaceChildren(rankRow(item, true));
       else mine.textContent = '尚未上榜 · 踏上旅程，留下你的名字';
     } catch (error) {
-      if (valid()) { mine.textContent = errorText(error); showProfile(); }
+      if (valid()) { list.textContent = errorText(error); mine.textContent = ''; }
     }
-    await publicRows;
+  }
+  function bindTransfer() {
+    const pane = get('.transfer'), content = get('.rankContent');
+    const [output,input] = pane.querySelectorAll('input');
+    const copy = pane.querySelector('[data-task=copy]');
+    const message = pane.querySelector('[role=status]');
+    const hint = message.textContent;
+    const playerId = player.playerId;
+    pane.onclick = async e => {
+      e.stopPropagation();
+      const task = e.target.closest('button')?.dataset.task;
+      if (!task || pane.inert) return;
+      if (task === 'return') {
+        input.value = output.value = '';
+        copy.disabled = pane.hidden = true;
+        content.hidden = false;
+        message.textContent = hint;
+        return;
+      }
+      if (task === 'copy') {
+        try {
+          await navigator.clipboard.writeText(output.value);
+          message.textContent = '已复制，请妥善保管，勿发给他人。';
+        } catch { output.select(); message.textContent = '请手动复制并妥善保存。'; }
+        return;
+      }
+      const code = input.value.trim().replace(/[ -]/g,'').toLowerCase();
+      if (task === 'restore' && !/^[0-9a-f]{32}$/.test(code)) {
+        message.textContent = '请填写完整的 32 位恢复码。';
+        return;
+      }
+      const issue = task === 'issue';
+      if (!confirm(issue ? '生成新恢复码后，之前的恢复码立即失效。继续吗？' :
+          '即将切换账号，当前编号 ' + playerId + ' 的进度不会转移。请确认已保存当前账号的恢复码。')) return;
+      pane.inert = true;
+      try {
+        const result = await request('/recovery', 'POST', {playerId,action:task,code:issue ? undefined : code});
+        if (!issue) return location.reload();
+        output.value = result.code;
+        copy.disabled = false;
+        message.textContent = '恢复码仅显示一次，持码者可接管账号。请立即保存。';
+      } catch (error) {
+        message.textContent = error.status === 400 ? '恢复码无效、已使用或属于当前账号。' :
+          error.status ? errorText(error) : '请求中断，请刷新页面核对账号并重新生成恢复码。';
+      } finally { pane.inert = false; }
+    };
   }
   function open(panel) {
     root = panel.querySelector('#ranks');
+    bindTransfer();
     const form = get('form'), field = get('input'), tools = get('.rankTools');
     Actors.portrait(get('canvas').getContext('2d'),0,0);
     function editing(on) {
@@ -151,7 +214,10 @@ const Board = (() => {
       const button = e.target.closest('button');
       if (!button) return;
       const d = button.dataset;
-      if (d.metric || d.filter !== undefined) {
+      if (d.task === 'account') {
+        get('.rankContent').hidden = true;
+        get('.transfer').hidden = false;
+      } else if (d.metric || d.filter !== undefined) {
         metric = d.metric || metric;
         fateFilter = d.filter ?? fateFilter;
         refresh();

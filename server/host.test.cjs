@@ -126,5 +126,69 @@ test('Session cookie, WS, database restart, rankings, opt-out and name limits',a
   const mine=await (await get('leaderboard/me?metric=distance&fate=immortal')).json();
   assert.equal(mine.items[0].score,top.score);
   assert.equal(mine.items[0].nickname,restored.nickname);
-  third.ws.close();
+  const recover=(headers,playerId,action,code)=>fetch(origin+'/api/v1/recovery',{
+    method:'POST',headers,body:JSON.stringify({playerId,action,code})
+  });
+  const issue=async()=> (await (await recover(headers,top.playerId,'issue')).json()).code;
+  const stale=await issue(), valid=await issue();
+  assert.match(valid,/^[0-9a-f]{32}$/);
+  const next=await post();
+  const client={origin,cookie:next.headers.get('set-cookie').split(';')[0]};
+  const id=(await next.json()).playerId;
+  assert.equal((await recover(client,id,'restore',stale)).status,400);
+  assert.equal((await recover(client,top.playerId,'restore',valid)).status,401);
+  const closed=once(third.ws,'close');
+  const moved=await recover(client,id,'restore',valid);
+  assert.equal(moved.status,200);
+  assert.equal((await closed)[0],4001);
+  assert.equal((await get('leaderboard')).status,401);
+  assert.equal((await recover(client,id,'restore',valid)).status,400);
+  headers.cookie=moved.headers.get('set-cookie').split(';')[0];
+  const transferred=await (await get('leaderboard')).json();
+  assert.deepEqual(transferred.mine,mine.items[0]);
+
+  // A failed save must roll back both state and score without taking down HTTP.
+  const fourth=connect();
+  await fourth.wait(m=>m.checkpoint);
+  const fault=new DatabaseSync(join(data,'world.sqlite'));
+  const readState=()=>fault.prepare('SELECT state FROM players WHERE id=?').get(top.playerId).state;
+  const before=readState();
+  fault.exec("CREATE TRIGGER reject_state BEFORE UPDATE OF state ON players BEGIN SELECT RAISE(ABORT,'test save failure'); END");
+  const failed=once(fourth.ws,'close');
+  fourth.send('fate-all');
+  assert.equal((await failed)[0],1011);
+  assert.equal(readState(),before);
+  fault.exec('DROP TRIGGER reject_state');
+  fault.close();
+  assert.equal((await fetch(origin+'/health')).status,200);
+  const resumed=connect();
+  assert.ok((await resumed.wait(m=>m.checkpoint)).slots[1]);
+  resumed.ws.close();
+});
+
+test('Rankings include the personal row beyond 100, break ties and filter by fate', async t=>{
+  const {DatabaseSync}=require('node:sqlite');
+  const dir=fs.mkdtempSync(join(os.tmpdir(),'road-ranking-'));
+  const file=join(dir,'test.sqlite');
+  const db=new DatabaseSync(file);
+  db.exec('CREATE TABLE players(id INTEGER PRIMARY KEY,nickname TEXT); CREATE TABLE best(player INTEGER,fate TEXT,distance INTEGER,kills INTEGER,bossKills INTEGER,PRIMARY KEY(player,fate))');
+  db.exec('BEGIN');
+  const insert=db.prepare('INSERT INTO best VALUES(?,?,?,?,?)');
+  for(let id=1;id<=102;id++){
+    db.prepare('INSERT INTO players VALUES(?,?)').run(id,'玩家'+id);
+    insert.run(id,'immortal',100,0,0);
+  }
+  insert.run(1,'banner',100,2,1);
+  insert.run(102,'banner',50,3,0);
+  db.exec('COMMIT');
+  db.close();
+  const ranks=require('./rankings.cjs')(file);
+  t.after(async()=>{ await ranks.close();fs.rmSync(dir,{recursive:true,force:true}); });
+  const rows=await ranks.query('distance',null,102);
+  assert.equal(rows.length,101);
+  assert.equal(rows[0].fate,'banner');
+  assert.equal(rows[100].rank,102);
+  assert.equal(rows[100].playerId,102);
+  assert.equal((await ranks.query('kills','banner',102))[0].playerId,102);
+  assert.equal((await ranks.query('bossKills','immortal',1)).length,0);
 });
