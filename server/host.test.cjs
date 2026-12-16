@@ -76,7 +76,10 @@ test('Session cookie, WS, database restart, rankings, opt-out and name limits',a
   assert.equal((await get('leaderboard?metric=gold')).status,400);
   assert.equal((await fetch(origin+'/server/host.cjs')).status,401);
   assert.equal((await fetch(origin+'/session',{method:'POST'})).status,403);
-  assert.equal((await rename('管理员')).status,400);
+  for (const bad of ['管理员','官_方','Ad_M1n','系0統','客_服','GM','无名剑客123','__','1234','加_群','外挂','星\u200b夜','<img>','a','abcdefghijklm',null,42]) {
+    assert.equal((await rename(bad)).status,400,String(bad));
+  }
+  for (const good of ['星夜','A_1','𠮷祥','abcdefghijkl']) assert.equal(require('../nickname.js')(good),'');
   assert.equal((await rename('星夜')).status,200);
   assert.equal((await rename('青莲')).status,429);
   assert.equal((await fetch(origin+'/api/v1/runs/sync',{method:'POST',headers,body:'{}'})).status,404);
@@ -108,12 +111,20 @@ test('Session cookie, WS, database restart, rankings, opt-out and name limits',a
   assert.equal(first.ws.readyState,3);
   second.send('participate',false);
   await second.wait(m=>m.joined===false);
-  await stop();await launch();
+  await stop();
+  const {DatabaseSync}=require('node:sqlite');
+  const db=new DatabaseSync(join(data,'world.sqlite'));
+  db.prepare('UPDATE players SET nickname=? WHERE id=?').run('官_方',top.playerId);
+  db.close();
+  await launch();
+  const restored=await (await fetch(origin+'/session',{method:'POST',headers})).json();
+  assert.equal(restored.nickname,'无名剑客'+top.playerId);
   const third=connect();
   const frame=await third.wait(m=>m.checkpoint);
   assert.equal(frame.joined,false);
   assert.ok(frame.slots[1]);
   const mine=await (await get('leaderboard/me?metric=distance&fate=immortal')).json();
   assert.equal(mine.items[0].score,top.score);
+  assert.equal(mine.items[0].nickname,restored.nickname);
   third.ws.close();
 });
