@@ -1586,6 +1586,7 @@ function hit(e, mult = 1, dir = 1, melee = false) {
       G.coins += 40;
       meta.bank += 40;
       Sound.fx('bosskill');
+      if (G.rank) Board.submit(G);
       freeze = 0.13;
       flash = 0.4;
       tremor(7);
@@ -1678,6 +1679,7 @@ function hurt(dmg, dir, hex, control) {
   }
 }
 function reviveHere() {
+  if (G.rank && fate().life) G.rank.revives++;
   const p = player(),
     blessed = G.revive;
   G.fallen = 0;

@@ -177,7 +177,7 @@
   const shades = [ink, '#117b93', '#bd3f2a', '#6034a0', '#3d55be'];
   const heads = [
     mask,
-    part(-12,-25,`
+    part(-9,-21,`
       ...xxx........xxx
       ..xWWx.......xWWx
       ..xWiWx.....xWiWx
@@ -201,7 +201,7 @@
       .....xxmmmmxx
       .......xxxx
     `),
-    part(-14,-21,`
+    part(-10,-19,`
       ....xx...xxx...xx
       ...xgox.xggox.xogx
       ...xoogxgGgggxxgox
@@ -223,7 +223,7 @@
       ......xxooxx
       ........xx
     `),
-    part(-14,-21,`
+    part(-9,-18,`
       ..xx....xx
       ..xnx...xvx...xx
       ...xnnxxxvnxxxvx
@@ -244,7 +244,7 @@
       .....xxvvvvvxx
       .......xxxxx
     `),
-    part(-14,-23,`
+    part(-10,-20,`
       ..xx..............xx
       ..xgx..x.....x...xgx
       ...xgxxgx...xgxxxgx
@@ -459,7 +459,7 @@
     rect(c, '#9cc5d7', handX, handY - 2, 2, 2);
     rect(c, ink, handX, handY + 1, 2, 1);
     heads[look[1]](c, lean + 1, h + 1);
-    crown(c,lean+1,h-(look[1]===1?17:15),look[2]);
+    crown(c, lean + 1, h - [15, 11, 14, 13, 12][look[1]], look[2]);
     collar(c, lean, h + 1);
     c.restore();
   }
@@ -511,7 +511,7 @@
     else {
       c.save();
       c.scale(1.25,1.25);
-      heads[worn[1]](c,15,26);
+      heads[worn[1]](c,12,24);
       c.restore();
     }
     crown(c,17,9,worn[2]);
