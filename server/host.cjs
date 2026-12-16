@@ -5,6 +5,8 @@ const {DatabaseSync} = require('node:sqlite');
 const fs = require('node:fs');
 const path = require('node:path');
 const {WebSocketServer} = require('ws');
+const nicknameError = require('../nickname.js');
+const {version} = require('./package.json');
 const engine = require('./engine.cjs');
 const root = path.join(__dirname,'..');
 const port = Number(process.env.PORT || 3749);
@@ -33,10 +35,14 @@ function identify(req) {
   const match=/(?:^|; )wjzl_sid=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '');
   return match && lookup.get(hash(match[1]));
 }
-const profile = p=>({playerId:p.id,nickname:p.nickname,renameAt:p.changed+86400000,joined:!!p.joined});
+// Mask obsolete names on read without rewriting player data or resetting cooldowns.
+const displayName = (name,id) => nicknameError(name) ? '无名剑客'+id : name;
+const profile = p=>({playerId:p.id,nickname:displayName(p.nickname,p.id),renameAt:p.changed+86400000,joined:!!p.joined});
 const assets=new Map();
 const html=fs.readFileSync(path.join(root,'index.html'),'utf8')
-  .replace('<script src="leaderboard.js">','<script src="realm.js"></script><script src="leaderboard.js">');
+  .replace(/<span id="version">[^<]+/, '<span id="version">v'+version)
+  .replace('<!-- cloud-nav -->','<b></b><button data-cmd="board"><i data-icon="podium"></i>天地榜</button>')
+  .replace('<!-- cloud-scripts -->','<script src="realm.js"></script><script src="nickname.js"></script><script src="leaderboard.js"></script>');
 assets.set('/', ['text/html; charset=utf-8',html]);
 assets.set('/index.html',assets.get('/'));
 for(const [,file] of html.matchAll(/<script src="([\w.-]+\.js)">/g))
@@ -64,7 +70,9 @@ function ranking(url,p) {
    ranks AS (SELECT row_number() OVER(ORDER BY score DESC,player) AS rank,player AS playerId,nickname,fate,score
     FROM choices JOIN players ON players.id=player WHERE pick=1)
     SELECT * FROM ranks ${mine?'WHERE playerId=?':''} ORDER BY rank LIMIT 100`;
-  return {metric,fate,items:db.prepare(sql).all(fate,fate,...(mine?[p.id]:[]))};
+  const items=db.prepare(sql).all(fate,fate,...(mine?[p.id]:[]));
+  for (const row of items) row.nickname=displayName(row.nickname,row.playerId);
+  return {metric,fate,items};
 }
 const app=http.createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
@@ -81,7 +89,7 @@ const app=http.createServer(async(req,res)=>{
       if(route.startsWith('/art/')) res.setHeader('Cache-Control','public, max-age=3600');
       return res.end(body);
     }
-    if(['GET','HEAD'].includes(req.method) && route==='/health') return reply(200,{ok:true,version:'9.0.0'});
+    if(['GET','HEAD'].includes(req.method) && route==='/health') return reply(200,{ok:true,version});
     if(req.method!=='GET' && req.headers.origin!==origin) return reply(403);
     if(!allowed(req,'api',240)) return reply(429);
     let p=identify(req);
@@ -106,8 +114,7 @@ const app=http.createServer(async(req,res)=>{
       req.setEncoding('utf8');
       for await(const chunk of req) {body+=chunk;if(body.length>512)return reply(413);}
       const {nickname}=JSON.parse(body);
-      if(typeof nickname!=='string' || !/^[\p{Script=Han}A-Za-z0-9_]{2,12}$/u.test(nickname) ||
-        /官方|管理员|系统|客服|admin|moderator/i.test(nickname.normalize('NFKC'))) return reply(400);
+      if(nicknameError(nickname)) return reply(400);
       const now=Date.now();
       if(!db.prepare('UPDATE players SET nickname=?,changed=? WHERE id=? AND changed<=?')
         .run(nickname,now,p.id,now-86400000).changes) return reply(429);

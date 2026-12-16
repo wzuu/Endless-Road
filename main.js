@@ -81,7 +81,6 @@ function toast(text) {
   toastTimer = setTimeout(() => (el.hidden = true), 1700);
 }
 function finish() {
-  Board.submit(G);
   recordBest(G);
   checkpoint = null;
   changeMode('over');
@@ -124,7 +123,6 @@ function changeMode(next) {
   // A level picker interrupts motion. Track held keys until keyup, even in a menu.
   if (!((mode === 'run' && next === 'level') || (mode === 'level' && next === 'run'))) resetInput();
   else input.jump = input.strike = input.dash = input.cast = 0;
-  if (next === 'pause') Board.submit(G);
   mode = next;
   if (next === 'camp' && pendingStudy())
     pathIndex = paths.findIndex((path) => path[2].includes(preferredArt()));
@@ -154,15 +152,12 @@ function embark(binding) {
   if (binding) {
     effects = [];
     freeze = shake = flash = 0;
-    Board.submit(checkpoint?.state);
     newRun(binding);
-    Board.begin(G);
     changeMode('run');
   } else if (checkpoint) {
     restoreRun(checkpoint.state);
     updateMedals(G);
     G.cam = G.arena ? arenaGate() + 40 - W / 2 : G.p.x - W * 0.28;
-    if (!G.rank) toast("旧旅程可继续游玩，新旅程可登榜");
     if (G.fallen) reviveHere();
     if (checkpoint.mode === 'run' && !G.cut) G.p.immune = max(G.p.immune, 0.75);
     changeMode(checkpoint.mode);
@@ -597,7 +592,6 @@ function slotCommand(cmd) {
   if (op.startsWith('write')) {
     if (!checkpoint) return;
     try {
-      Board.submit(checkpoint.state);
       save();
       const raw = JSON.stringify({ date: Date.now(), bank: meta.bank, run: checkpoint });
       localStorage.setItem(slotKey(i), raw);
@@ -616,9 +610,7 @@ function slotCommand(cmd) {
   }
   const snapshot = JSON.parse(JSON.stringify(slots[i]));
   meta.bank = snapshot.bank;
-  Board.submit(checkpoint?.state);
   checkpoint = snapshot.run;
-  if (checkpoint.state.rank) Board.begin(checkpoint.state);
   effects = [];
   freeze = flash = shake = 0;
   embark();
@@ -906,6 +898,7 @@ function storyPanel() {
 }
 let beforeBoard;
 function show(to) {
+  if (to === 'board' && !window.Realm) return;
   if (to === 'board' && page !== 'board') beforeBoard = {page, quickPage};
   if (to === 'wardrobe' && page !== 'wardrobe') preview = meta.outfit[fitting];
   if (to === 'story' && page !== 'story') storyPage = 0;
@@ -995,7 +988,7 @@ function show(to) {
           '<div class="menuGrid">' + [
             ['profile','角色属性'],['training','属性加点'],['manuals','剑技修行'],['skills','技能联动'],
             ['forms','被动剑谱'],['bindingCard','本局命格'],['wardrobe','行装阁'],['achievements','旅途成就'],
-            ['gallery','收藏图鉴'],['board','天地榜'],['story','故事卷轴'],['settings','游戏设置'],['slots','游戏存档'],
+            ['gallery','收藏图鉴'],...(window.Realm ? [['board','天地榜']] : []),['story','故事卷轴'],['settings','游戏设置'],['slots','游戏存档'],
             ...(fate().pilot ? [['tactics','自动策略']] : []),['share','分享']
           ].map(([k,name])=>btn(k,name,'sub')).join('')+'</div>' +
           row(btn('home', '保存并返回'), btn('resume', '继续旅程', 'primary')),
@@ -1678,7 +1671,6 @@ window.addEventListener('blur', () => {
   pause();
 });
 function saveOnLeave() {
-  Board.submit(G || checkpoint?.state, true);
   save();
 }
 window.addEventListener('pagehide', saveOnLeave);
@@ -1741,8 +1733,6 @@ async function boot() {
   dress();
   await Promise.all([loadArt('sunset'), loadArt('maple'), loadArt('pines'), $('h1 img').decode()]);
   document.getElementById('veil').className = '';
-  if (!window.Realm) Board.init();
-  if (!window.Realm) setInterval(() => { if (mode === 'run') Board.submit(G); }, 60000);
   ready = true;
   changeMode('title');
   requestAnimationFrame(frame);
