@@ -22,7 +22,7 @@ version = ".".join(map(str, numbers))
 target = root / "dist" / f"Endless-Road-v{version}.html"
 if target.exists():
     parser.error(f"{target} already exists")
-subprocess.run(["node", "--test", "tests/game.test.cjs"], cwd=root, check=True)
+subprocess.run(["node", "--test", *sorted((root / "tests").glob("*.test.cjs"))], cwd=root, check=True)
 page.write_text(html[:match.start(1)] + version + html[match.end(1):], encoding="utf-8")
 try:
     subprocess.run([sys.executable, root / "tools/pack.py", target], check=True)

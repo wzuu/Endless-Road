@@ -58,6 +58,12 @@ const glyphs = {
     ['#ffce52', 'M7 6h6v2h2v8h-2v2H7v-2H5V8h2z'],
     ['#fff3b1', 'M10 8l1 3h3l-2 2 1 3-3-2-3 2 1-3-2-2h3z'],
   ],
+  podium: [
+    ['#f79444', 'M6 4h2V2h4v2h2v3h-2v2H8V7H6zM7 10h6v9H7z'],
+    ['#ffe08a', 'M9 1h2v3h4v2h-3v2H8V6H5V4h4zM7 10h6v3H7zM9 14h2v4H9z'],
+    ['#b2dcff', 'M1 12h5v7H1z'],
+    ['#da895e', 'M14 14h5v5h-5z'],
+  ],
   scroll: [
     ['#ae5428', 'M3 2h14v2h2v12h-2v2H3v-2H1V4h2z'],
     ['#ffcc6d', 'M2 4h16v11H2z'],

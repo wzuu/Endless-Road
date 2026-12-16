@@ -60,6 +60,7 @@ const keyGroups = [
       shareLink: ['分享链接', 'Digit7'],
       story: ['故事卷轴', 'Digit8'],
       wardrobe: ['行装阁', 'Digit9'],
+      board: ['天地榜', 'BracketLeft'],
     },
   ],
 ];
@@ -75,7 +76,11 @@ const validCode = (code) =>
 function loadBindings(saved = {}) {
   const mapping = {};
   for (const [id, [, fallback]] of Object.entries(actionsById)) {
-    const code = saved?.[id] ?? fallback;
+    let code = saved?.[id] ?? fallback;
+    // A previous custom layout may already use the newly assigned key.
+    if (id === 'board' && !saved?.board && Object.values(mapping).includes(code)) {
+      code = Object.values(actionsById).map(([, key]) => key).find(key => !Object.values(mapping).includes(key));
+    }
     if (!validCode(code) || Object.values(mapping).includes(code)) return loadBindings();
     mapping[id] = code;
   }
@@ -197,6 +202,7 @@ function openShortcut(id) {
     return;
   }
   const target = id === 'book' ? 'marks' : id;
+  if (target === 'board' && page === 'board') return back();
   if (page === target && (target !== 'marks' || Boolean(bookPage) === (id === 'book'))) {
     if (quickPage) back();
     else if (mode === 'pause') changeMode('run');
@@ -214,11 +220,12 @@ function openShortcut(id) {
     bookPage = id === 'book' ? 1 : 0;
   }
 
-  quickPage = fromGame ? target : '';
+  if (target !== 'board' || !page || mode === 'pause' && page === 'pause') quickPage = fromGame ? target : '';
   show(target);
 }
 function handleKey(e) {
   if (!ready || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+  if (page === 'board' && e.target.tagName === 'INPUT' && e.code !== 'Escape') return;
   const code = e.code,
     id = actionFor(code);
   if (captureKey) {
