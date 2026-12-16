@@ -132,13 +132,13 @@ window.Realm = (() => {
       ws.onclose=e=>{
         ready=false;
         if(e.code===4001) return toast('旅程已在其他窗口打开，请刷新重连');
-        reconnect();
+        reconnect(e.code===1011);
       };
     } catch {reconnect();}
   }
-  function reconnect(){
+  function reconnect(saveError=false){
     ready=false;
-    toast('连接中断，正在重连…');
+    toast(saveError ? '云端异常，最近进度可能未保存，正在重连…' : '连接中断，正在重连…');
     retry=setTimeout(connect,Math.min(15000,1000*2**failures++));
   }
   return realm;

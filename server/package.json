@@ -1,7 +1,7 @@
 {
   "name": "endless-road-host",
   "private": true,
-  "version": "9.0.1",
+  "version": "9.1.0",
   "engines": {"node": ">=24"},
   "scripts": {"start": "node host.cjs", "test": "node --test *.test.cjs"},
   "dependencies": {"ws": "8.23.2"}
