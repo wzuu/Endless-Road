@@ -46,6 +46,7 @@ const profile = p=>({playerId:p.id,nickname:displayName(p.nickname,p.id),renameA
 const assets=new Map();
 const html=fs.readFileSync(path.join(root,'index.html'),'utf8')
   .replace(/<span id="version">[^<]+/, '<span id="version">v'+version)
+  .replace('<script src="regalia.js"></script>', '')
   .replace('<!-- cloud-nav -->','<b></b><button data-cmd="board"><i data-icon="podium"></i>天地榜</button>')
   .replace('<!-- cloud-scripts -->','<script src="realm.js"></script><script src="nickname.js"></script><script src="leaderboard.js"></script>');
 assets.set('/', ['text/html; charset=utf-8',html]);

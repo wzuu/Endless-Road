@@ -325,6 +325,7 @@
     }
   }
   function blade(c, x, y, angle, time, id) {
+    if (id >= 5 && window.Regalia) return Regalia.sword(c,x,y,angle,time,id);
     const a = cos(angle),
       b = sin(angle);
     const X = (d) => x + a * d,
@@ -390,30 +391,6 @@
     const backY = run ? Math.min(0, sin(step) * 4) : dash ? -2 : 0;
     const lean = round(bend);
     ornaments(c, lean-3, h, f, look);
-    scarf(c, lean - 5, h - 2, f, dash || run || lunge || air);
-    line(c, ink, 0, h + 7, pace, frontY - 5, 6);
-    line(c, ink, -1, h + 7, -pace - 1, backY - 5, 6);
-    line(c, '#304772', -1, h + 7, -pace - 1, backY - 5, 4);
-    bootFar(c, pace, frontY);
-    boot(c, -pace - 1, backY);
-    if (run || dash || air || lunge) tail(c, -4, h + 10);
-    line(c, ink, 4, h + 9, -17, h + 12, 4);
-    line(c, '#425080', 4, h + 8, -17, h + 11, 1);
-    rect(c, gold, -17, h + 11, 2, 2);
-    rect(c, '#9b682f', -13, h + 10, 1, 3);
-    rect(c, gold, -11, h + 10, 1, 2);
-    if (run || dash) {
-      // The forward arm counterbalances the trailing sword.
-      const reach = run ? 13 + 3 * cos(step) : 12;
-      line(c, ink, lean, h + 4, reach, h + 7, 5);
-      line(c, '#37658b', lean, h + 4, reach, h + 7, 3);
-      rect(c, gold, reach - 2, h + 6, 1, 3);
-      rect(c, '#5aa5b2', reach, h + 6, 2, 2);
-    } else {
-      line(c, ink, 2, h + 4, 7, h + 9, 4);
-      rect(c, '#426689', 5, h + 5, 2, 2);
-    }
-    body(c, lean * 0.36, h + 2);
     let angle = 0.23,
       handX = 4,
       handY = h + 10;
@@ -448,6 +425,36 @@
       handX = 7 + lean + cos(angle) * 5 - recover * 6;
       handY = h + 5 + sin(angle) * 4 + recover * 4;
     }
+    if (look[1]>=5 && window.Regalia) {
+      Regalia.hero(c,look,lean,h,pace,frontY,backY,handX,handY,angle,f,pose,blade);
+      crown(c,lean+1,h-17,look[2]);
+      c.restore();
+      return;
+    }
+    scarf(c, lean - 5, h - 2, f, dash || run || lunge || air);
+    line(c, ink, 0, h + 7, pace, frontY - 5, 6);
+    line(c, ink, -1, h + 7, -pace - 1, backY - 5, 6);
+    line(c, '#304772', -1, h + 7, -pace - 1, backY - 5, 4);
+    bootFar(c, pace, frontY);
+    boot(c, -pace - 1, backY);
+    if (run || dash || air || lunge) tail(c, -4, h + 10);
+    line(c, ink, 4, h + 9, -17, h + 12, 4);
+    line(c, '#425080', 4, h + 8, -17, h + 11, 1);
+    rect(c, gold, -17, h + 11, 2, 2);
+    rect(c, '#9b682f', -13, h + 10, 1, 3);
+    rect(c, gold, -11, h + 10, 1, 2);
+    if (run || dash) {
+      // The forward arm counterbalances the trailing sword.
+      const reach = run ? 13 + 3 * cos(step) : 12;
+      line(c, ink, lean, h + 4, reach, h + 7, 5);
+      line(c, '#37658b', lean, h + 4, reach, h + 7, 3);
+      rect(c, gold, reach - 2, h + 6, 1, 3);
+      rect(c, '#5aa5b2', reach, h + 6, 2, 2);
+    } else {
+      line(c, ink, 2, h + 4, 7, h + 9, 4);
+      rect(c, '#426689', 5, h + 5, 2, 2);
+    }
+    body(c, lean * 0.36, h + 2);
     blade(c, handX, handY, angle, t, look[3]);
     const shoulder = lean - 5;
     line(c, ink, shoulder, h + 5, handX, handY, 6);
@@ -507,7 +514,8 @@
     rect(c, '#205063', 0, 0, 32, 32);
     rect(c, '#27798a', 0, 19, 32, 13);
     rect(c, '#56bbbf', 0, 26, 32, 6);
-    if (!worn[1]) face(c, 0, 0);
+    if (worn[1]>=5 && window.Regalia) Regalia.portrait(c,worn[1]);
+    else if (!worn[1]) face(c, 0, 0);
     else {
       c.save();
       c.scale(1.25,1.25);
@@ -1603,5 +1611,5 @@
     if (type === 'mage') mage(c, pose, phase, t);
     c.restore();
   }
-  window.Actors = { hero, portrait, enemy, dress };
+  window.Actors = { hero, portrait, enemy, dress, blade };
 })();

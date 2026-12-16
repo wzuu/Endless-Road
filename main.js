@@ -200,7 +200,7 @@ function runStats() {
     '</div>'
   );
 }
-let chapter = 0, tier = 0, fitting = 1, preview = 0;
+let chapter = 0, tier = 0, fitting = window.Regalia ? 5 : 1, preview = 0;
 function achievements() {
   const progress = awardProgress();
   const tabs = chapters.map(([name, glyph, stat], i) =>
@@ -227,6 +227,7 @@ function achievements() {
     '</div>' + rows + '<p>' + note + '</p>');
 }
 function wardrobePanel() {
+  if (window.Regalia) return Regalia.panel(fitting,preview);
   const group = wardrobe[fitting], worn = meta.outfit[fitting] === preview;
   const open = unlocked(fitting,preview);
   const tabs = wardrobe.map(([name],i)=>btn('fit-'+i,name,'school'+(i===fitting?' selected':''))).join('');
@@ -241,6 +242,7 @@ function wardrobePanel() {
 function paintModel() {
   const canvas = $('#model');
   if (!canvas) return;
+  if (window.Regalia) return Regalia.paint(canvas,fitting,preview,T);
   const ctx=canvas.getContext('2d'), look=[...meta.outfit];
   look[fitting]=preview;
   ctx.clearRect(0,0,112,76);
@@ -900,7 +902,7 @@ let beforeBoard;
 function show(to) {
   if (to === 'board' && !window.Realm) return;
   if (to === 'board' && page !== 'board') beforeBoard = {page, quickPage};
-  if (to === 'wardrobe' && page !== 'wardrobe') preview = meta.outfit[fitting];
+  if (to === 'wardrobe' && page !== 'wardrobe') preview = fitting===5 ? Regalia.selected() : meta.outfit[fitting];
   if (to === 'story' && page !== 'story') storyPage = 0;
   if (to !== quickPage) quickPage = '';
   if (to !== 'bindings') captureKey = '';
@@ -1229,11 +1231,13 @@ function command(cmd) {
   }
   if (page === 'wardrobe' && cmd !== 'back') {
     if (cmd.startsWith('fit-')) {
-      fitting=+cmd.at(-1);
-      preview=meta.outfit[fitting];
-    } else if (cmd.startsWith('try-')) preview=+cmd.at(-1);
-    else if (cmd==='wear' && unlocked(fitting,preview)) {
-      meta.outfit[fitting]=preview;
+      fitting=Number(cmd.slice(4));
+      preview=fitting===5 ? Regalia.selected() : meta.outfit[fitting];
+    } else if (cmd.startsWith('try-')) preview=Number(cmd.slice(4));
+    else if (cmd==='pose') { Regalia.cycle(); return; }
+    else if (cmd==='wear' && unlocked(fitting===5 ? 1 : fitting,preview)) {
+      if (fitting===5) meta.outfit[1]=meta.outfit[3]=preview;
+      else meta.outfit[fitting]=preview;
       dress();
       save();
       Sound.fx('learn');
