@@ -1566,14 +1566,17 @@ h2:after {
   top: 10rem;
   left: var(--left);
   display: flex;
-  gap: 5rem;
+  gap: 3rem;
 }
 .library button {
   background: #1b152bd9;
   border: 1rem solid #b68b63;
   clip-path: var(--step);
-  padding: 0 6rem;
-  height: 22rem;
+  padding: 0;
+  flex-direction: column;
+  width: 25rem;
+  height: 32rem;
+  gap: 2rem;
   color: #ffe8b5;
   font-size: 8rem;
 }
@@ -2135,3 +2138,52 @@ h2:after {
 .garment small { font-size: 7rem; color: #d3bfae; }
 .wardrobe .row { margin-top: 5rem; }
 .wardrobe .primary { height: 21rem; }
+
+/* The board scrolls independently while both sets of tabs and the player stay visible. */
+.panel.board {
+  width: 390rem;
+  max-width: calc(100% - var(--left) - var(--right) - 8rem);
+  padding: 8rem 15rem 6rem;
+  background: radial-gradient(ellipse at 50% 0, #523544, transparent 56%), #211c32;
+}
+.board h2 { margin: 0 0 5rem; font-size: 14rem; }
+#ranks { font-size: 8.5rem; color: #fff0d3; }
+.rankTabs, .rankTools, #ranks form { display:flex; gap:4rem; align-items:center; }
+.rankTabs { margin-bottom: 4rem; }
+#ranks button {
+  height:20rem; flex:1; padding:0 3rem; font-size:8rem;
+  color:#e7d4cb; border:1rem solid #756079; background:#2d263e;
+}
+#ranks button[aria-pressed=true], #ranks button:hover {
+  background:linear-gradient(#724335,#4d2e31); color:#ffdf89; border-color:#efb962;
+}
+.rankRow {
+  display:grid; grid-template-columns: 19% 34% 20% 27%; align-items:center;
+  height:18rem; border-bottom:.6rem solid #ab88a229; text-align:center;
+}
+.rankRow span, .rankProfile strong { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.rankRow span:nth-child(2) { text-align:left; }
+.rankRow span:last-child { text-align:right; padding-right:8rem; font-variant-numeric:tabular-nums; }
+.rankHead { color:#ceb090; font-size:8rem; height:15rem; }
+.rankList {
+  height:90rem; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin;
+  background:#110e2059; line-height:18rem; scrollbar-color:#a27656 #201a30;
+}
+.rankList, .rankList * { touch-action:pan-y; }
+.rankList .rankRow:nth-child(even) { background:#eebc9520; }
+.rankRow svg { width:11rem; height:11rem; vertical-align:middle; margin-right:3rem; }
+.place1 { color:#ffdc76; }
+.place2 { color:#d5e8ff; }
+.place3 { color:#f8ad78; }
+.rankList .myRank, .rankList .myRank:nth-child(even) {
+  background:#11505a; box-shadow:inset 2rem 0 #72eee1;
+}
+.rankMine { color:#ffdc89; height:21rem; line-height:20rem; border-block:1rem solid #ad794c; background:#56333378; }
+.rankTools, #ranks form { height:32rem; }
+.rankTools canvas { width:24rem; height:24rem; border:1rem solid #ffca78; }
+.rankProfile { width:31%; text-align:left; }
+.rankProfile strong,.rankProfile small { display:block; line-height:11rem; }
+.rankProfile small,.rankNotice { font-size:7.5rem; color:#d6bfa6; }
+.rankNotice { line-height:11rem; height:11rem; }
+#ranks input { width:51%; height:21rem; font:inherit; color:#ffdf89; background:#140f20; border:1rem solid #b68b63; padding:4rem; user-select:text; -webkit-user-select:text; }
+.rankRow span:first-child { display:flex; align-items:center; justify-content:center; }

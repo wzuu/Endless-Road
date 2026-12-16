@@ -80,6 +80,7 @@ function toast(text) {
   toastTimer = setTimeout(() => (el.hidden = true), 1700);
 }
 function finish() {
+  Board.submit(G);
   recordBest(G);
   checkpoint = null;
   changeMode('over');
@@ -121,6 +122,7 @@ function changeMode(next) {
   // A level picker interrupts motion. Track held keys until keyup, even in a menu.
   if (!((mode === 'run' && next === 'level') || (mode === 'level' && next === 'run'))) resetInput();
   else input.jump = input.strike = input.dash = input.cast = 0;
+  if (next === 'pause') Board.submit(G);
   mode = next;
   if (next === 'camp' && pendingStudy())
     pathIndex = paths.findIndex((path) => path[2].includes(preferredArt()));
@@ -146,12 +148,15 @@ function embark(binding) {
   if (binding) {
     effects = [];
     freeze = shake = flash = 0;
+    Board.submit(checkpoint?.state);
     newRun(binding);
+    Board.begin(G);
     changeMode('run');
   } else if (checkpoint) {
     restoreRun(checkpoint.state);
     updateMedals(G);
     G.cam = G.arena ? arenaGate() + 40 - W / 2 : G.p.x - W * 0.28;
+    if (!G.rank) toast("旧旅程可继续游玩，新旅程可登榜");
     if (G.fallen) reviveHere();
     if (checkpoint.mode === 'run' && !G.cut) G.p.immune = max(G.p.immune, 0.75);
     changeMode(checkpoint.mode);
@@ -582,6 +587,8 @@ function slotCommand(cmd) {
   if (op.startsWith('write')) {
     if (!checkpoint) return;
     try {
+      Board.submit(checkpoint.state);
+      save();
       const raw = JSON.stringify({ date: Date.now(), bank: meta.bank, run: checkpoint });
       localStorage.setItem(slotKey(i), raw);
       slots[i] = JSON.parse(raw);
@@ -599,7 +606,9 @@ function slotCommand(cmd) {
   }
   const snapshot = JSON.parse(JSON.stringify(slots[i]));
   meta.bank = snapshot.bank;
+  Board.submit(checkpoint?.state);
   checkpoint = snapshot.run;
+  if (checkpoint.state.rank) Board.begin(checkpoint.state);
   effects = [];
   freeze = flash = shake = 0;
   embark();
@@ -885,7 +894,9 @@ function storyPanel() {
         btn(storyPage === story.length - 1 ? 'back' : 'nextStory',
           storyPage === story.length - 1 ? '合卷' : '下一页', 'primary')));
 }
+let beforeBoard;
 function show(to) {
+  if (to === 'board' && page !== 'board') beforeBoard = {page, quickPage};
   if (to === 'wardrobe' && page !== 'wardrobe') preview = meta.outfit[fitting];
   if (to === 'story' && page !== 'story') storyPage = 0;
   if (to !== quickPage) quickPage = '';
@@ -900,6 +911,7 @@ function show(to) {
   page = to;
   let html = '';
   switch (page) {
+    case 'board': html = Board.layout(); break;
     case 'wardrobe': html = wardrobePanel(); break;
     case 'bindingCard': html = fatePanel(); break;
     case 'training': html = trainingPanel(); break;
@@ -973,7 +985,7 @@ function show(to) {
           '<div class="menuGrid">' + [
             ['profile','角色属性'],['training','属性加点'],['manuals','剑技修行'],['skills','技能联动'],
             ['forms','被动剑谱'],['bindingCard','本局命格'],['wardrobe','行装阁'],['achievements','旅途成就'],
-            ['gallery','收藏图鉴'],['story','故事卷轴'],['settings','游戏设置'],['slots','游戏存档'],
+            ['gallery','收藏图鉴'],['board','天地榜'],['story','故事卷轴'],['settings','游戏设置'],['slots','游戏存档'],
             ...(fate().pilot ? [['tactics','自动策略']] : []),['share','分享']
           ].map(([k,name])=>btn(k,name,'sub')).join('')+'</div>' +
           row(btn('home', '保存并返回'), btn('resume', '继续旅程', 'primary')),
@@ -1147,8 +1159,14 @@ function show(to) {
   if (G?.auto && (page === 'level' || page === 'camp'))
     panel.querySelector('[data-cmd="' + suggested + '"]')?.classList.add('preferred');
   overlay.hidden = false;
+  if (page === 'board') Board.open(panel);
 }
 function back() {
+  if (page === 'board' && !quickPage && beforeBoard?.page) {
+    quickPage = beforeBoard.quickPage;
+    show(beforeBoard.page);
+    return;
+  }
   if (quickPage === page && page) {
     changeMode('run');
     return;
@@ -1384,6 +1402,7 @@ function command(cmd) {
     case 'back':
       back();
       break;
+    case 'board':
     case 'story':
     case 'achievements':
     case 'record':
@@ -1645,11 +1664,15 @@ window.addEventListener('blur', () => {
   resetInput();
   pause();
 });
-window.addEventListener('pagehide', save);
+function saveOnLeave() {
+  Board.submit(G || checkpoint?.state, true);
+  save();
+}
+window.addEventListener('pagehide', saveOnLeave);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     pause();
-    save();
+    saveOnLeave();
     Sound.scene('pause');
   } else if (mode === 'title') Sound.scene('title');
   else if (mode === 'camp') Sound.scene('rest');
@@ -1681,7 +1704,7 @@ function frame(now) {
   if (mode === 'title') titleScene();
   else {
     if (mode === 'run') {
-      elapsed += dt;
+      if (!document.hidden) elapsed += dt;
       while (elapsed >= tick && mode === 'run') {
         step(tick);
         elapsed -= tick;
@@ -1704,6 +1727,8 @@ async function boot() {
   dress();
   await Promise.all([loadArt('sunset'), loadArt('maple'), loadArt('pines'), $('h1 img').decode()]);
   document.getElementById('veil').className = '';
+  Board.init();
+  setInterval(() => { if (mode === 'run') Board.submit(G); }, 60000);
   ready = true;
   changeMode('title');
   requestAnimationFrame(frame);
