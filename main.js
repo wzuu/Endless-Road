@@ -1,4 +1,4 @@
-const KEY = 'endless-road-fox-v1';
+const KEY = 'endless-road-fox-v8';
 const initial = {
   bank: 0,
   style: 0,
@@ -7,7 +7,7 @@ const initial = {
   kills: 0,
   bosses: 0,
   combo: 0,
-  charms: [0, 0, 0, 0],
+  outfit: [0, 0, 0, 0, 0],
   musicVol: 50,
   sfxVol: 50,
   music: true,
@@ -18,11 +18,15 @@ const initial = {
 let meta = initial,
   checkpoint = null,
   storage = true;
+function validRun(run) {
+  return run?.state?.p && Object.hasOwn(fates, run.state.fate) &&
+    ['run', 'level', 'camp'].includes(run.mode);
+}
 try {
   const saved = JSON.parse(localStorage.getItem(KEY));
   if (saved?.meta) {
     meta = { ...initial, ...saved.meta };
-    checkpoint = saved.run;
+    if (validRun(saved.run)) checkpoint = saved.run;
   }
 } catch {
   storage = false;
@@ -57,7 +61,7 @@ let page = '',
 
 function save() {
   if (G && (G.p.hp > 0 || G.fallen) && ['run', 'pause', 'level', 'camp'].includes(mode))
-    checkpoint = { state: G, mode: mode === 'pause' || confirming ? 'run' : mode };
+    checkpoint = { state: G, mode: mode === 'pause' ? 'run' : mode };
   const gained = updateMedals(checkpoint?.state);
   if (gained.length) toast('成就达成 · ' + gained[0] + (gained.length > 1 ? ' 等 ' + gained.length + ' 项' : ''));
   if (!storage) return;
@@ -145,8 +149,7 @@ function embark(binding) {
     newRun(binding);
     changeMode('run');
   } else if (checkpoint) {
-    G = checkpoint.state;
-    prepareBattle();
+    restoreRun(checkpoint.state);
     updateMedals(G);
     G.cam = G.arena ? arenaGate() + 40 - W / 2 : G.p.x - W * 0.28;
     if (G.fallen) reviveHere();
@@ -191,37 +194,57 @@ function runStats() {
     '</div>'
   );
 }
-let chapter = 0;
+let chapter = 0, tier = 0, fitting = 1, preview = 0;
 function achievements() {
-  const progress = milestones();
-  const total = meta.medals.reduce((a, b) => a + b, 0);
+  const progress = awardProgress();
   const tabs = chapters.map(([name, glyph, stat], i) =>
     btn('chapter-' + i, icon(glyph) + name + '<small>' + stat + ' +' + merit(i) +
       (i === 3 ? '' : '%') + '</small>', 'chapter', 'aria-pressed="' + (i === chapter) + '"'),
   ).join('');
   const [, , stat, amount, goals] = chapters[chapter];
-  const rows = goals.map(([name, desc, key, target]) => {
-    const done = meta.medalGoals[key + '/' + target];
-    const value = done ? target : min(progress[key] || 0, target);
+  const rows = goals.map(([name, desc, key, base], j) => {
+    const done = meta.medalGoals[goalId(chapter,j,tier)];
+    const [counter, verb, unit] = totals[key];
+    const target = base * tiers[tier];
+    const value = min(progress[tier ? counter : key] || 0, target);
     return '<div class="goal' + (done ? ' earned' : '') + '">' + icon(done ? 'medal' : 'ring') +
-      '<strong>' + name + '</strong><span>' + desc +
+      '<strong>' + name + '</strong><span>' + (tier ? '累计' + verb + ' ' + target + ' ' + unit : desc) +
       '</span><b>' + (done ? '已达成' : value + ' / ' + target) +
       '</b><i style="width:' + (value / target * 100) + '%"></i></div>';
   }).join('');
-  const [hp, damage, energy, radius] = meta.charms;
-  const legacy = meta.charms.some(Boolean)
-    ? '<p>旧版继承　体力 +' + hp * 10 + '　攻击 +' + damage * 8 + '%　初始灵力 +' + energy * 15 + '　拾取 +' + radius * 14 + '</p>'
-    : '';
-  return panelTitle(
-    '旅途成就　' + total + ' / ' + chapters.reduce((n, c) => n + c[4].length, 0),
-    '<div class="chapters">' + tabs + '</div>' + rows +
-    '<p>本章每项 ' + stat + ' +' + amount + (chapter === 3 ? '' : '%') +
-    '　·　达成即生效，所有旅程永久共享</p>' + legacy,
-  );
+  const note = tier ? (unlocked(chapter,tier) ? '已解锁' : '本章本档达成任一项解锁') +
+    '　' + wardrobe[chapter][0] + ' · ' + wardrobe[chapter][tier+2] :
+    '本章每项 ' + stat + ' +' + amount + (chapter === 3 ? '' : '%') + '　·　所有旅程共享';
+  return panelTitle('旅途成就　' + Object.keys(meta.medalGoals).length + ' / 125',
+    '<div class="chapters">' + tabs + '</div><div class="tiers">' +
+    tiers.map((n,i)=>btn('tier-'+i, i ? '×'+n : '基础', 'school'+(i===tier?' selected':''))).join('') +
+    '</div>' + rows + '<p>' + note + '</p>');
 }
-let choiceTime = 0,
-  suggested = '',
-  directProfile = false;
+function wardrobePanel() {
+  const group = wardrobe[fitting], worn = meta.outfit[fitting] === preview;
+  const open = unlocked(fitting,preview);
+  const tabs = wardrobe.map(([name],i)=>btn('fit-'+i,name,'school'+(i===fitting?' selected':''))).join('');
+  const entries = group.slice(2).map((name,i)=>btn('try-'+i,name +
+    '<small>' + (i===meta.outfit[fitting]?'已穿戴':unlocked(fitting,i)?'已解锁':'×'+tiers[i]+' · 未解锁') +
+    '</small>', 'garment'+(preview===i?' selected':''))).join('');
+  return panelTitle('行装阁','<div class="tiers">'+tabs+'</div><div class="closet"><div><canvas width="112" height="76" id="model"></canvas><p>' +
+    group[preview+2] + '　' + (fitting===1 ? heroTraits[preview] : '外观') + '</p></div><div>'+entries+'</div></div>' +
+    '<p>' + (open ? '穿戴后立即生效，所有旅程共享' : '达成「'+chapters[fitting][0]+'」×'+tiers[preview]+' 任一成就解锁') + '</p>' +
+    row(btn('wear',worn?'已穿戴':open?'穿戴':'仅预览','primary',!open||worn?'disabled':'')));
+}
+function paintModel() {
+  const canvas = $('#model');
+  if (!canvas) return;
+  const ctx=canvas.getContext('2d'), look=[...meta.outfit];
+  look[fitting]=preview;
+  ctx.clearRect(0,0,112,76);
+  Actors.hero(ctx,58,62,1,'idle',0,T,look);
+}
+function dress() {
+  Actors.dress(meta.outfit);
+  Actors.portrait($('#fox').getContext('2d'), 0, 0);
+}
+let choiceTime = 0, suggested = '';
 function manual() {
   if (G?.auto) {
     G.auto = false;
@@ -255,48 +278,29 @@ function profile() {
     ],
     ['移动速度', (moveSpeed() / 10).toFixed(1) + ' m/s'],
   ];
-  const status = [
-    fate().name + (fate().power ? ' +' + bannerBonus() : ''),
-    '属性点 ' + G.points,
-    G.oil ? '磨刀石 +18%' : '',
-    G.ward ? '护盾生效' : '',
-    G.revive ? '御符复生' : '御符 ' + G.seals + '/3',
-    G.boost > 0 ? '赤焰 ×1.6 · ' + ceil(G.boost) + '秒' : '',
-  ]
-    .filter(Boolean)
-    .join('　');
-  return panelTitle(
-    '角色属性',
-    '<p>等级 ' +
-      G.level +
-      '　·　' +
-      status +
-      '</p><div class="numbers">' +
-      info.map(([k, v]) => '<span>' + k + '<b>' + v + '</b></span>').join('') +
-      '</div>' +
-      '<div class="training">' +
-      Object.entries(attributes).map(([k, [title, effect, limit]]) => {
-        const capped = G[k] >= limit;
-        return btn('stat-' + k, title + ' ' + G[k] + (limit ? '/' + limit : '') + (capped ? ' 满' : ' ＋') +
-          '<small>' + effect + '</small>', 'train', G.points && !capped ? '' : 'disabled');
-      }).join('') + '</div>' +
-      (fate().pilot ? '<div class="plans">' +
-      styles
-        .map(([name, glyph], i) =>
-          btn('plan' + i, icon(glyph) + name, 'sub' + (meta.style === i ? ' active' : '')),
-        )
-        .join('') +
-      '</div>' +
-      '<p>自动策略 · ' +
-      styles[meta.style][2] +
-      '</p>' : '<p>' + (fate().life ? '无限复活' : '死亡即结束') + ' · 手动战斗</p>') +
-      row(
-        fate().pilot ? btn('auto', G.auto ? '关闭自动' : '开启自动') : '',
-        btn('manuals', '剑技修行'),
-        btn('skills', '技能联动'),
-        btn('resume', '继续旅程', 'primary'),
-      ),
-  );
+  return panelTitle('角色属性',
+    '<p>' + wardrobe[1][heroId()+2] + '　等级 ' + G.level + '　可用属性点 ' + G.points + '</p>' +
+    '<div class="numbers">' + info.map(([k,v])=>'<span>'+k+'<b>'+v+'</b></span>').join('') +
+    '</div><div class="statSummary">' + Object.entries(attributes).map(([k,[name]])=>
+      '<span>'+name+'<b>'+G[k]+'</b></span>').join('') + '</div>');
+}
+function trainingPanel() {
+  return panelTitle('属性加点　剩余 ' + G.points, Object.entries(attributes).map(([k,[title,effect,limit]])=>{
+    const cap = G[k] >= limit;
+    return lineRow('<b>'+title+'　'+G[k]+(limit?'/'+limit:'')+'</b><span>'+effect+'</span>',
+      btn('stat-'+k,cap?'已满':'＋ 1','sub',G.points&&!cap?'':'disabled'));
+  }).join(''));
+}
+function tacticsPanel() {
+  return panelTitle('自动策略', styles.map(([name,glyph,desc],i)=>
+    lineRow('<div class="info"><i>'+icon(glyph)+'</i><div>'+name+'<small>'+desc+'</small></div></div>',
+      btn('plan'+i,meta.style===i?'已选':'选择',meta.style===i?'sub active':'sub'))).join(''));
+}
+function fatePanel() {
+  const f = fate();
+  return panelTitle('本局命格', '<div class="fateCard" style="--color:'+f.color+'">'+icon(f.glyph)+
+    '<h3>'+f.name+'</h3><p>'+f.text+'</p><strong>'+(f.life?'无限复活':'死亡即结束')+'</strong></div>' +
+    '<p>'+(f.power?'当前每次命中额外伤害 +'+bannerBonus()+'　':'')+(f.pilot?'可切换自动战斗':'手动战斗')+'</p>');
 }
 function skillList() {
   return panelTitle(
@@ -317,46 +321,54 @@ function skillList() {
         )
         .join('') +
       inventory() +
-      row(btn('profile', '角色属性'), btn('resume', '继续旅程', 'primary')),
+      '',
   );
 }
 function choiceTools() {
   choiceTime = G.auto ? (mode === 'level' ? 3 : pendingStudy() ? 8 : 4) : 0;
   suggested = G.auto ? autoChoice() : '';
-  const reroll =
-    mode === 'level' &&
-    (G.rerolls ?? 1) > 0 &&
-    Object.keys(abilities).some((k) => !G.cards.includes(k) && skill(k) < abilities[k][3]);
+  const reroll = mode === 'level' && Object.keys(abilities).some(k => !G.cards.includes(k) &&
+    (k !== 'fire' || G.ranks.dash) && skill(k)<abilities[k][3]);
   return row(
-    reroll ? btn('reroll', '换一批 · 每境一次', 'link') : '',
+    reroll ? btn('reroll', '换一批 · '+rerollPrice+' 金币　'+G.rerolls+'/5　余额 '+meta.bank, 'link',
+      G.rerolls >= 5 || meta.bank < rerollPrice ? 'disabled' : '') : '',
     G.auto
       ? btn('auto', '停止自动', 'link') + `<b id="timer">${choiceTime} 秒后选择</b>`
       : fate().pilot ? btn('auto', '开启自动', 'link') : '',
   );
 }
-let confirming = 0;
 function acknowledge(k, cmd) {
+  const chosen = panel.querySelector('[data-cmd="' + cmd + '"]');
+  const box = chosen.getBoundingClientRect();
+  const [x,y] = point({clientX:box.left+box.width/2,clientY:box.top+box.height/2});
   learn(k);
   Sound.fx('learn');
-  confirming = 1.5;
-  const chosen = panel.querySelector('[data-cmd="' + cmd + '"]');
-  chosen.disabled = true;
+  changeMode('run');
+  const feed = $('#feed');
+  const dx = feed.offsetLeft / parseFloat(document.documentElement.style.fontSize) + 32;
+  const dy = feed.offsetTop / parseFloat(document.documentElement.style.fontSize) + 9;
+  const flight = document.createElement('div');
+  flight.className = 'flight';
+  flight.style.cssText = 'left:'+x+'rem;top:'+y+'rem;--tone:'+abilities[k][2];
+  flight.inert = true;
   chosen.classList.remove('preferred');
-  chosen.insertAdjacentHTML('beforeend', '<b>◆　已习得　◆</b>');
-  panel.classList.add('confirmed');
-  panel.style.setProperty('--tone', abilities[k][2]);
-  panel.replaceChildren(chosen);
-  save();
+  flight.append(chosen);
+  play.append(flight);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const anim = flight.animate([
+    {transform:'scale(1)',opacity:1},
+    {transform:'scale(1.05)',offset:.28,opacity:1},
+    {transform:'translate('+(dx-x)+'rem,'+(dy-y)+'rem) scale(.14)',opacity:0}
+  ],{duration:reduced?0:680,easing:'ease-in-out',fill:'forwards'});
+  const run = G, rank = skill(k);
+  anim.onfinish = () => {
+    flight.remove();
+    if (G !== run) return;
+    G.feed.unshift({k,rank,life:2.25});
+    G.feed.length = min(G.feed.length,4);
+  };
 }
 function tickChoice(dt) {
-  if (confirming) {
-    if (!document.hidden && document.hasFocus()) {
-      confirming = max(0, confirming - dt);
-      if (!confirming) changeMode('run');
-      else if (confirming < 0.18) panel.classList.add('leaving');
-    }
-    return;
-  }
   if (!G?.auto || !['level', 'camp'].includes(mode) || document.hidden || !document.hasFocus()) return;
   choiceTime -= dt;
   if (choiceTime <= 0) command(suggested);
@@ -376,7 +388,6 @@ function sealIcon(k, seconds) {
 }
 function relics() {
   return [
-    G.oil && ['sword', '磨刀石 +18%'],
     G.ward && ['shield', '护盾一次'],
     G.revive && ['heart', '御符复生'],
     G.boost > 0 && ['fire', '赤焰 +60% · ' + ceil(G.boost) + '秒'],
@@ -513,7 +524,7 @@ function formPanel() {
       '</div><p>范围内有敌人时自动触发　·　普攻命中 ' +
       (G.hits % 20) +
       ' / 20</p>' +
-      row(btn('manuals', '主动技能'), btn('resume', '继续旅程', 'primary')),
+      '',
   );
 }
 
@@ -525,10 +536,10 @@ let slots = [null, null, null],
 for (let i = 0; i < 3; i++) {
   try {
     const item = JSON.parse(localStorage.getItem(slotKey(i)));
-    if (item?.run?.state?.p) slots[i] = item;
+    if (validRun(item?.run)) slots[i] = item;
   } catch {}
 }
-restoreHistory(checkpoint?.state, slots.map(item => item?.run.state));
+updateMedals(checkpoint?.state);
 function slotPanel() {
   return panelTitle(
     '游戏存档',
@@ -710,11 +721,15 @@ panel.addEventListener('change', (e) => {
 function feedHUD() {
   play.classList.toggle('cinema', !!G.cut);
   const feed = $('#feed'),
-    stamp = G.feed.map((n) => n.k).join(',');
+    stamp = G.feed.map(n => n.k + (n.rank || '')).join(',');
   if (feed.dataset.stamp !== stamp) {
     feed.dataset.stamp = stamp;
     feed.innerHTML = G.feed
-      .map(({ k }) => '<div style="--ink:' + forms[k][5] + '">' + icon(forms[k][1]) + forms[k][0] + '</div>')
+      .map(({ k, rank }) => {
+        const data = rank ? abilities[k] : forms[k];
+        return '<div style="--ink:' + data[rank ? 2 : 5] + '">' + icon(data[1]) + data[0] +
+          (rank ? ' · Lv.' + rank : '') + '</div>';
+      })
       .join('');
   }
   G.feed.forEach(({ life }, i) => {
@@ -786,7 +801,7 @@ function skillPanel(draft) {
       slots +
       '</div><div class="training">' +
       train('lift', '上挑 Lv.' + G.ranks.lift, G.ranks.lift >= 5) +
-      btn('profile', '角色加点 · 力量 / 体魄 / 身法 / 迅击 / 坚韧', 'train statLink') +
+      btn('training', '属性加点 · 剩余 ' + G.points, 'train statLink') +
       '</div><p>先选槽位再装配　·　每级冷却 −6%，狐火每级增伤 12%</p>';
   return `<div class="studyHead"><strong>${draft ? '首领传承' : '剑技修行'}</strong><span>属性点 ${G.points}　可习得 ${G.lessons}</span>${draft ? '' : btn('resume', '继续战斗', 'mount') + btn('back', icon('close'), 'tool', 'aria-label="返回"')}</div>
  <div class="schools">${tabs}</div><div class="artRows" style="--tone:${tint}">${rows}</div>${footer}`;
@@ -842,7 +857,37 @@ function artHud() {
   setText($('#openSkills span'), '剑技' + (G.points ? ' ＋' + G.points : ''));
 }
 
+const story = [
+  ['壹', '落日之谷', '最后一盏灯',
+    '太阳沉下去的那晚，妹妹把一枚铜铃系在我的狐面上。她说，天亮前回来，粥还热着。',
+    '可那一夜，村里的更夫敲了四十九遍五更。河水停在桥下，山里的妖兽循着灯火，一户一户地找来。',
+    '最后，只剩我家窗前那一点亮。我提起刀，沿着夕阳消失的方向走去。'],
+  ['贰', '寒月之境', '雪里的脚印',
+    '每走两千米，便有一位鬼将守在路口。斩断它的锁链，天边就多出一线金色。',
+    '过了第二道关，雪地里出现了一串脚印。左脚浅，右脚深，和我一模一样。脚印尽头，冰里冻着一排狐面。',
+    '我俯下身。每张面具的耳边，都系着一枚铜铃。'],
+  ['叁', '烬火之城', '借来的黎明',
+    '第三条锁链断了。城门背后，竟是村口那棵枫树。树干上刻着一行熟悉的字。「走完三境，便能为人间借来一天晨光。」',
+    '我想起来了。太阳早已熄灭。每到黄昏，这条路便折回原处，收走我一天的记忆，等我再走一遍。',
+    '风里传来妹妹的声音。她已经老了，正哄着孙女喝粥。我摸了摸铜铃，迎着落日，又往前走了一步。'],
+];
+let storyPage = 0;
+function storyPanel() {
+  const [chapter, place, title, ...paragraphs] = story[storyPage];
+  const sky = skies[storyPage];
+  const src = window.roadArt?.[sky] || 'art/' + sky + '.webp';
+  return panelTitle('借来的黎明',
+    '<article><div class="scrollSky" style="background-image:linear-gradient(transparent 35%,#150e27),url(' +
+      src + ')"><span>卷' + chapter + '　' + place + '</span><strong>' + title + '</strong></div>' +
+      paragraphs.map(text => '<p>' + text + '</p>').join('') + '</article>' +
+      row(btn('prevStory', '上一页', 'sub', storyPage ? '' : 'disabled'),
+        '<span>' + (storyPage + 1) + ' / ' + story.length + '</span>',
+        btn(storyPage === story.length - 1 ? 'back' : 'nextStory',
+          storyPage === story.length - 1 ? '合卷' : '下一页', 'primary')));
+}
 function show(to) {
+  if (to === 'wardrobe' && page !== 'wardrobe') preview = meta.outfit[fitting];
+  if (to === 'story' && page !== 'story') storyPage = 0;
   if (to !== quickPage) quickPage = '';
   if (to !== 'bindings') captureKey = '';
   home.inert = Boolean(to);
@@ -855,6 +900,13 @@ function show(to) {
   page = to;
   let html = '';
   switch (page) {
+    case 'wardrobe': html = wardrobePanel(); break;
+    case 'bindingCard': html = fatePanel(); break;
+    case 'training': html = trainingPanel(); break;
+    case 'tactics': html = tacticsPanel(); break;
+    case 'story':
+      html = storyPanel();
+      break;
     case 'fate':
       html = panelTitle(
         '选择本局命格',
@@ -918,16 +970,13 @@ function show(to) {
           G.level +
           '</p>' +
           runStats() +
-          inventory() +
-          row(btn('profile', '角色属性'), btn('home', '保存并返回'), btn('resume', '继续旅程', 'primary')) +
-          row(
-            btn('achievements', '旅途成就', 'link'),
-            btn('forms', '被动剑谱', 'link'),
-            btn('gallery', '收藏图鉴', 'link'),
-            btn('share', '分享', 'link'),
-            btn('settings', '游戏设置', 'link'),
-            btn('slots', '游戏存档', 'link'),
-          ),
+          '<div class="menuGrid">' + [
+            ['profile','角色属性'],['training','属性加点'],['manuals','剑技修行'],['skills','技能联动'],
+            ['forms','被动剑谱'],['bindingCard','本局命格'],['wardrobe','行装阁'],['achievements','旅途成就'],
+            ['gallery','收藏图鉴'],['story','故事卷轴'],['settings','游戏设置'],['slots','游戏存档'],
+            ...(fate().pilot ? [['tactics','自动策略']] : []),['share','分享']
+          ].map(([k,name])=>btn(k,name,'sub')).join('')+'</div>' +
+          row(btn('home', '保存并返回'), btn('resume', '继续旅程', 'primary')),
         false,
       );
       break;
@@ -1116,18 +1165,6 @@ function back() {
     changeMode('run');
     return;
   }
-  if (page === 'manuals' || page === 'forms') {
-    show('pause');
-    return;
-  }
-  if (page === 'skills') {
-    show('profile');
-    return;
-  }
-  if (page === 'profile' && directProfile) {
-    changeMode('run');
-    return;
-  }
   if (mode === 'pause' || mode === 'over') {
     show(mode);
     return;
@@ -1144,7 +1181,6 @@ function command(cmd) {
     if (cmd.startsWith('fate-') && Object.hasOwn(fates, cmd.slice(5))) embark(cmd.slice(5));
     return;
   }
-  if (confirming) return;
   if (page === 'bindings') {
     bindingCommand(cmd);
     return;
@@ -1168,6 +1204,30 @@ function command(cmd) {
       slotCommand(cmd);
       return;
     }
+  }
+  if (page === 'wardrobe' && cmd !== 'back') {
+    if (cmd.startsWith('fit-')) {
+      fitting=+cmd.at(-1);
+      preview=meta.outfit[fitting];
+    } else if (cmd.startsWith('try-')) preview=+cmd.at(-1);
+    else if (cmd==='wear' && unlocked(fitting,preview)) {
+      meta.outfit[fitting]=preview;
+      dress();
+      save();
+      Sound.fx('learn');
+    }
+    show('wardrobe');
+    return;
+  }
+  if (page === 'achievements' && cmd.startsWith('tier-')) {
+    tier=+cmd.at(-1);
+    show('achievements');
+    return;
+  }
+  if (page === 'story' && (cmd === 'prevStory' || cmd === 'nextStory')) {
+    storyPage = clamp(storyPage + (cmd === 'nextStory' ? 1 : -1), 0, story.length - 1);
+    show('story');
+    return;
   }
   if (page === 'achievements' && cmd.startsWith('chapter-')) {
     chapter = Number(cmd.slice(8));
@@ -1222,11 +1282,11 @@ function command(cmd) {
     show('market');
     return;
   }
-  if (page === 'profile' && cmd.startsWith('stat-')) {
+  if (page === 'training' && cmd.startsWith('stat-')) {
     if (train(cmd.slice(5))) {
       Sound.fx('gem');
       save();
-      show('profile');
+      show('training');
     }
     return;
   }
@@ -1248,26 +1308,25 @@ function command(cmd) {
       togglePilot();
       break;
     case 'profile':
-      if (page !== 'skills') directProfile = mode === 'run';
-      if (mode === 'run') pause();
-      if (mode === 'pause') show('profile');
-      break;
+    case 'training':
+    case 'bindingCard':
+    case 'tactics':
     case 'skills':
-      show('skills');
+      if (mode === 'run') openShortcut(cmd);
+      else if (mode === 'pause') show(cmd);
+      break;
+    case 'wardrobe':
+      show(cmd);
       break;
     case 'plan0':
     case 'plan1':
     case 'plan2':
       meta.style = Number(cmd.slice(-1));
       save();
-      show('profile');
+      show('tactics');
       break;
     case 'reroll': {
-      if (mode !== 'level' || G.rerolls === 0) break;
-      const previous = G.cards;
-      const fresh = offer(previous);
-      G.cards = [...fresh, ...previous].slice(0, previous.length);
-      G.rerolls = 0;
+      if (!rerollCards()) break;
       save();
       show('level');
       break;
@@ -1325,6 +1384,7 @@ function command(cmd) {
     case 'back':
       back();
       break;
+    case 'story':
     case 'achievements':
     case 'record':
     case 'settings':
@@ -1612,6 +1672,7 @@ function frame(now) {
   previous = now;
   T += dt;
   tickChoice(dt);
+  if (page === "wardrobe") paintModel();
   // Menus freeze both world and simulation. Redraw if the viewport changed.
   if (mode !== 'run' && mode !== 'title' && frame.lastMode === mode && skyKey) return;
   frame.lastMode = mode;
@@ -1640,7 +1701,7 @@ async function boot() {
   resize();
   audioSettings();
   fullscreenIcon();
-  Actors.portrait($('#fox').getContext('2d'), 0, 0);
+  dress();
   await Promise.all([loadArt('sunset'), loadArt('maple'), loadArt('pines'), $('h1 img').decode()]);
   document.getElementById('veil').className = '';
   ready = true;
