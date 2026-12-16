@@ -1,6 +1,7 @@
 // The identity and outbox live outside every save slot. Only the eight score fields leave the game.
 const Board = (() => {
-  const api = 'https://endlessroad.3kkk.cn/api/v1';
+  const remote = window.Realm;
+  const api = remote ? '/api/v1' : 'https://endlessroad.3kkk.cn/api/v1';
   const prefix = 'endless-road-leaderboard-';
   const identity = prefix + 'player-v1', pending = prefix + 'pending-v1:', option = prefix + 'disabled';
   const metrics = { distance: '最远旅程', kills: '斩妖榜', bossKills: '鬼将榜' };
@@ -47,11 +48,11 @@ const Board = (() => {
   }
   // An offline first launch gets a local owner before the server assigns a playerId.
   let player = read(identity);
-  if (!player?.owner) {
+  if (!remote && !player?.owner) {
     player = { owner: uuid() };
     write(identity, player);
   }
-  const enabled = () => !read(option);
+  const enabled = () => remote ? remote.profile.joined : !read(option);
   const offline = () => navigator.onLine === false;
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   async function exclusive(name, job) {
@@ -78,7 +79,7 @@ const Board = (() => {
     if (offline()) throw failure(0);
     const headers = {};
     const token = player.token;
-    if (auth) {
+    if (auth && !remote) {
       if (!token) throw failure(401);
       headers.Authorization = 'Bearer ' + token;
     }
@@ -91,9 +92,9 @@ const Board = (() => {
     const timeout = setTimeout(() => controller.abort(), 8000);
     try {
       const response = await fetch(api + path, { method, headers, body: data, keepalive,
-        signal: controller.signal, credentials: 'omit', redirect: 'error', cache: 'no-store' });
+        signal: controller.signal, credentials: remote ? 'same-origin' : 'omit', redirect: 'error', cache: 'no-store' });
       if (!response.ok) {
-        if (response.status === 401 && token === player.token) {
+        if (!remote && response.status === 401 && token === player.token) {
           player = {...player, invalid: true, token: null};
           if (read(identity)?.owner === player.owner) write(identity, player);
         }
@@ -135,7 +136,8 @@ const Board = (() => {
     if (owner !== player.owner || player.invalid) throw failure(401);
     if (data?.nickname !== undefined && !validName(data.nickname)) throw failure(502);
     player = {...player, nickname: data?.nickname || nickname, renameAt: Date.now() + 86400000};
-    write(identity, player);
+    if (remote) Object.assign(remote.profile, player);
+    else write(identity, player);
   }
 
   function stats(r) {
@@ -223,6 +225,7 @@ const Board = (() => {
   function currentRun() { return G || checkpoint?.state; }
   let initialized = false;
   function init() {
+    if (remote) { player=remote.profile; return; }
     if (initialized) return;
     initialized = true;
     window.addEventListener('storage', e => {
@@ -270,7 +273,7 @@ const Board = (() => {
     get('strong').textContent = player.nickname || '无名旅人';
     get('small').textContent = player.playerId ? '编号 ' + player.playerId : '尚未获得编号';
     get('[data-task=edit]').textContent = player.invalid ? '重建身份' : '修改昵称';
-    get('[data-task=edit]').disabled = !player.invalid && !player.token;
+    get('[data-task=edit]').disabled = !remote && !player.invalid && !player.token;
     get('[data-task=toggle]').textContent = enabled() ? '参榜 · 开' : '参榜 · 关';
   }
   function notice(text) {
@@ -282,6 +285,7 @@ const Board = (() => {
     if (player.invalid) return messages[401];
     if (offline()) return errorText();
     if (!persistent) return '本机存储不可用，身份与成绩仅保留在本页';
+    if (remote) return run && !remote.rated ? '手动读档旅程不参榜' : '云端认证 · 每 24 小时可改名一次';
     if (run && run.rank?.owner !== player.owner) return '旧旅程仅限本地，请开启新旅程登榜';
     const queue = outbox(), rejected = queue.find(q=>q.blocked);
     if (rejected) return messages[rejected.blocked];
@@ -328,7 +332,7 @@ const Board = (() => {
     mine.textContent = '我的名次 · 查询中';
     showProfile();
     notice(status());
-    if (sync) {
+    if (sync && !remote) {
       submit(currentRun());
       // An unavailable upload service must not prevent public reads.
       await Promise.race([flush(), sleep(2000)]);
@@ -341,7 +345,7 @@ const Board = (() => {
       if (!items.length) list.textContent = '暂无人登榜';
       else list.replaceChildren(...items.map(item => rankRow(item)));
     }).catch(error => { if (valid()) list.textContent = errorText(error); });
-    if (!player.token) mine.textContent = player.invalid ? messages[401] : '身份尚未就绪 · 请稍后刷新';
+    if (!remote && !player.token) mine.textContent = player.invalid ? messages[401] : '身份尚未就绪 · 请稍后刷新';
     else {
       try {
         const [item] = await query(metric, fateFilter, true);
@@ -373,7 +377,10 @@ const Board = (() => {
         refresh(false);
       } else if (d.task === 'refresh') refresh();
       else if (d.task === 'toggle') {
-        write(option, enabled());
+        if (remote) {
+          remote.profile.joined=!enabled();
+          remote.send('participate',remote.profile.joined);
+        } else write(option, enabled());
         showProfile();
         if (enabled()) refresh();
         else notice(status());

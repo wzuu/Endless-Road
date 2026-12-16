@@ -1,0 +1,25 @@
+[Unit]
+Description=Endless Road authoritative game server
+After=network.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=wjzl
+WorkingDirectory=/opt/wjzl/current
+Environment=DATA_DIR=/var/lib/wjzl
+Environment=ORIGIN=https://wjzl.3kkk.cn
+Environment=PORT=3749
+ExecStart=/opt/wjzl/current/runtime/bin/node server/host.cjs
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

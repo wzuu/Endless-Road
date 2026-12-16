@@ -2,7 +2,13 @@
 
 手机横屏优先的像素动作游戏。戴上狐面，穿越落日之谷、寒月之境与烬火之城。每前进 2000 米就会遇到一名鬼将，战胜后可以带着本局技能进入下一境。三境循环，敌人的强度和遭遇组合随旅程变化。
 
-[在线试玩](https://wzuu.github.io/Endless-Road/) · [项目源码](https://github.com/wzuu/Endless-Road)
+[原版试玩](https://wzuu.github.io/Endless-Road/) · [项目源码](https://github.com/wzuu/Endless-Road)
+
+## v9 云端版
+
+目标域名为 `wjzl.3kkk.cn`，部署与验证见[服务端说明](server/README.md)。新服负责战斗、存档和天地榜，浏览器负责输入与绘制。自动续玩保留参榜资格，手动读档后的分支不参榜。云端版需要联网，匿名身份依赖本站 Cookie，旧站本地进度与旧榜单独保留。
+
+以下本地存档、离线补交和单文件打包说明适用于原静态版本。
 
 ## 天地榜
 
