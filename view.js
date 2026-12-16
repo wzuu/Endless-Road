@@ -537,7 +537,22 @@ function renderRun() {
   Ground.draw(c, W, H, B + dy, cam - dx, G.age, b);
   c.save();
   c.translate(dx - cam, B + dy);
-  if (!G.arena) for (const x of G.traps) thorns(x, G.age);
+  if (!G.arena) {
+    for (const x of G.traps) thorns(x, G.age);
+    const guard = roadGuard();
+    if (guard && guard.exit - p.x < 154) {
+      const x = guard.exit + 12;
+      light(x, -32, 13, '#ff5440', 0.6, 48);
+      rect(x, -70, 2, 70, '#ff905d99');
+      for (let i = 0; i < 6; i++)
+        rect(x + 4 * sin(i + G.age * 4), -mod(i * 12 + G.age * 32, 70), 2, 3, '#ffd17c');
+      if (guard.exit - p.x < 24) {
+        const left = G.enemies.filter(e => e.exit === guard.exit && e.hp > 0).length;
+        textAt('击败拦路妖兽 ×' + left, x, -78, 9, '#ffe294');
+        star(guard.x, guard.y - guard.h - 10, 4, '#ffbd55');
+      }
+    }
+  }
   for (const q of G.items) drawItem(q, G.age);
   if (G.arena) {
     for (const gate of [arenaGate() - 124, arenaGate() + 205]) {

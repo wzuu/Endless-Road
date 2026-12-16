@@ -42,6 +42,9 @@ const keyGroups = [
       market: ['增益商店', 'KeyB'],
       traits: ['首领状态', 'KeyY'],
       pause: ['暂停继续', 'KeyP'],
+      training: ['属性加点', 'Digit0'],
+      bindingCard: ['本局命格', 'Minus'],
+      tactics: ['自动策略', 'Equal'],
     },
   ],
   [
@@ -55,6 +58,8 @@ const keyGroups = [
       record: ['旅途记录', 'Digit5'],
       achievements: ['旅途成就', 'Digit6'],
       shareLink: ['分享链接', 'Digit7'],
+      story: ['故事卷轴', 'Digit8'],
+      wardrobe: ['行装阁', 'Digit9'],
     },
   ],
 ];
@@ -70,7 +75,7 @@ const validCode = (code) =>
 function loadBindings(saved = {}) {
   const mapping = {};
   for (const [id, [, fallback]] of Object.entries(actionsById)) {
-    const code = saved?.[id] ?? (id === 'achievements' ? saved?.shrine : null) ?? fallback;
+    const code = saved?.[id] ?? fallback;
     if (!validCode(code) || Object.values(mapping).includes(code)) return loadBindings();
     mapping[id] = code;
   }
@@ -186,6 +191,7 @@ function assignKey(code) {
 function openShortcut(id) {
   if (!['run', 'pause', 'title'].includes(mode) || page === 'confirmSlot') return;
   if (mode === 'title' && !(id in keyGroups[3][1])) return;
+  if (id === 'tactics' && !fate().pilot) return toast('本局为手动战斗');
   if (id === 'traits' && !boss()) {
     toast('首领战中可查看状态');
     return;
@@ -207,7 +213,7 @@ function openShortcut(id) {
     markPage = 0;
     bookPage = id === 'book' ? 1 : 0;
   }
-  if (target === 'profile') directProfile = fromGame;
+
   quickPage = fromGame ? target : '';
   show(target);
 }
@@ -231,7 +237,7 @@ function handleKey(e) {
   if (!id && code !== 'Escape' && code !== 'Enter') return;
   if (code === 'Enter' && document.activeElement?.tagName === 'BUTTON') return;
   e.preventDefault();
-  if (e.repeat || confirming) return;
+  if (e.repeat) return;
   touchMode = false;
   play.classList.add('keyboard');
   Sound.start();
@@ -251,6 +257,10 @@ function handleKey(e) {
   if (mode === 'run' && G.cut) return;
   if (id === 'auto' && ['run', 'level', 'camp'].includes(mode)) {
     command('auto');
+    return;
+  }
+  if (page === 'story' && (id === 'left' || id === 'right')) {
+    command(id === 'left' ? 'prevStory' : 'nextStory');
     return;
   }
   if (page === 'manuals' && (id === 'left' || id === 'right')) {

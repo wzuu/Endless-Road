@@ -74,48 +74,60 @@ function recordBest(run) {
   meta.combo = max(meta.combo || 0, run.longest || 0);
   meta.level = max(meta.level || 0, run.level || 0);
 }
-function restoreHistory(current, snapshots) {
-  // Before lifetime counters, settled totals excluded the active journey.
-  if (!meta.medals && current) {
-    meta.kills += current.kills || 0;
-    meta.bosses += current.bosses || 0;
-  }
-  for (const run of [current, ...snapshots]) {
-    if (!run) continue;
-    recoverJournal(run);
-    recordBest(run);
-    meta.charms = meta.charms.map((n, i) => max(n, run.charms?.[i] || 0));
-    meta.kills = max(meta.kills, run.kills || 0);
-    meta.bosses = max(meta.bosses, run.bosses || 0);
-  }
-  const foes = Object.entries(meta.journal || {}).filter(([k]) => k.startsWith('foe/'));
-  const total = (list) => list.reduce((sum, [, n]) => sum + n, 0);
-  meta.kills = max(meta.kills, total(foes));
-  meta.bosses = max(meta.bosses, total(foes.filter(([k]) => k.startsWith('foe/boss'))));
-  updateMedals(current);
+const tiers = [1, 10, 100, 1000, 10000];
+// High tiers count repeatable actions so finite collections never block a goal.
+const totals = {
+  best: ['metres', '前进', '米'], kills: ['kills', '击败敌人', '名'],
+  bosses: ['bosses', '击败首领', '名'], lords: ['bosses', '击败首领', '名'],
+  combo: ['hits', '命中', '次'], skills: ['learned', '习得升级技能', '次'],
+  forms: ['invoked', '触发被动', '次'], arts: ['artsUsed', '施放剑技', '次'],
+  foes: ['minions', '击败小怪', '名'], blessings: ['buffs', '获得增益', '次'],
+  curses: ['debuffs', '经历减益', '次'], level: ['levels', '升级', '次'],
+  casts: ['casts', '释放奥义', '次'], legends: ['casts', '释放奥义', '次'],
+};
+const wardrobe = [
+  ['羽翼', 'wing', '无羽翼', '青鸾羽', '焰凰翼', '幽蝶翅', '星河天翼'],
+  ['角色', 'eye', '赤狐', '霜兔', '金狮', '夜鸦', '苍龙'],
+  ['冠饰', 'crown', '无冠饰', '青玉冠', '日轮冠', '冥王冠', '万星帝冕'],
+  ['兵刃', 'sword', '无铭', '霜月', '赤霞', '幽镰', '星陨'],
+  ['灵光', 'sun', '无灵光', '流萤', '烬火', '紫电', '星轨'],
+];
+const heroTraits = ['灵力初始 25', '移速 +6%', '攻击 +6%', '攻速 +6%', '减伤 +5%'];
+const heroId = () => meta.outfit?.[1] || 0;
+const goalId = (i, j, t) => i + '/' + j + '/' + t;
+const unlocked = (i, t) => !t || chapters[i][4].some((_, j) => meta.medalGoals?.[goalId(i,j,t)]);
+function awardProgress() {
+  const values = milestones();
+  const sum = (kind, pool) => Object.keys(pool).reduce((n,k) => n + (meta.journal?.[kind + '/' + k] || 0), 0);
+  return { ...values, minions: meta.kills - meta.bosses, metres: floor((meta.travel || 0) / 10),
+    learned: sum('skill', abilities), invoked: sum('form', forms), artsUsed: meta.artsUsed || 0,
+    buffs: sum('mark', blessings), debuffs: sum('mark', afflictions) };
 }
 function updateMedals(run) {
   if (run) recordBest(run);
-  const progress = milestones(), gained = [];
+  const progress = awardProgress(), gained = [];
   meta.medalGoals ??= {};
   meta.medals = chapters.map((chapter, i) => {
     let count = 0;
-    for (const [name, , key, target] of chapter[4]) {
-      const id = key + '/' + target;
-      if (!meta.medalGoals[id] && progress[key] >= target) {
-        meta.medalGoals[id] = true;
-        gained.push(name + ' · ' + chapter[2] + ' +' + chapter[3] + (i === 3 ? '' : '%'));
+    for (const [j, [name, , key, target]] of chapter[4].entries()) {
+      for (let t = 0; t < tiers.length; t++) {
+        const id = goalId(i,j,t);
+        if (!meta.medalGoals[id] && progress[t ? totals[key][0] : key] >= target * tiers[t]) {
+          const reward = t && !unlocked(i,t) ? wardrobe[i][t+2] : '';
+          meta.medalGoals[id] = true;
+          gained.push(name + (t ? ' ×' + tiers[t] + (reward ? ' · 解锁' + reward : '')
+            : ' · ' + chapter[2] + ' +' + chapter[3] + (i === 3 ? '' : '%')));
+        }
+        if (!t && meta.medalGoals[id]) count++;
       }
-      if (meta.medalGoals[id]) count++;
     }
     return count;
   });
   if (run) {
-    const hp = merit(3) - (run.medalHp || 0) + 10 * (meta.charms[0] - (run.charms?.[0] || 0));
+    const hp = merit(3) - run.medalHp;
     run.p.max += hp;
     if (run.p.hp > 0) run.p.hp += hp;
     run.medalHp = merit(3);
-    run.charms = [...meta.charms];
   }
   return gained;
 }
@@ -131,19 +143,9 @@ function discover(category, k, n = 1) {
   const id = category + '/' + k;
   journal[id] = (journal[id] || 0) + n;
 }
-function recoverJournal(run) {
-  if (!run) return;
-  for (const [category, data] of Object.entries({
-    skill: run.skills,
-    art: run.ranks,
-    mark: run.marks,
-    form: run.formCounts,
-    legend: run.awake?.used,
-  })) {
-    for (const [k, v] of Object.entries(data || {}))
-      if (v && !meta.journal?.[category + '/' + k])
-        discover(category, k, category === 'mark' ? 1 : Number(v));
-  }
+function recordCast(key) {
+  discover('art', key);
+  meta.artsUsed = (meta.artsUsed || 0) + 1;
 }
 function freshAwake() {
   return { hits: 0, casts: 0, blocks: 0, used: {}, lock: 0 };
@@ -502,7 +504,7 @@ function distance(r = G) {
 }
 const dashCD = () => (1.25 - skill('fire') * 0.12) * (1 - 0.25 * hasMark('mist') + 0.2 * hasMark('heavy'));
 const damageBase = () =>
-  16 * (1 + G.strength * 0.025 + merit(1) / 100 + skill('power') * 0.22 + G.charms[1] * 0.08 + G.boons * 0.16);
+  16 * (1 + G.strength * 0.025 + merit(1) / 100 + skill('power') * 0.22 + (heroId() === 2 ? 0.06 : 0) + G.boons * 0.16);
 const choice = (arr) => arr[floor(random() * arr.length)];
 
 const styles = [
@@ -533,11 +535,12 @@ const bonds = [
 const bonded = (i) => !!(skill(bonds[i][1]) && skill(bonds[i][2]));
 const baseCrit = () => 0.09 + 0.14 * skill('lucky');
 const critChance = () => baseCrit() + 0.16 * hasMark('keen') - 0.09 * hasMark('blind');
-const baseSpeed = () => 1 + merit(2) / 100 + G.haste * 0.02 + 0.2 * skill('flow');
+const baseSpeed = () => 1 + (heroId() === 3 ? 0.06 : 0) + merit(2) / 100 + G.haste * 0.02 + 0.2 * skill('flow');
 const attackSpeed = () => baseSpeed() * (1 + 0.18 * hasMark('tempo') - 0.12 * hasMark('slow'));
-const moveSpeed = () => (127 * (1 + merit(0) / 100 + G.agility * 0.02) + 6 * skill('flow')) * (1 + 0.15 * hasMark('stride') - 0.12 * hasMark('mud'));
+const moveSpeed = () => (127 * (1 + (heroId() === 1 ? 0.06 : 0) + merit(0) / 100 + G.agility * 0.02) + 6 * skill('flow')) * (1 + 0.15 * hasMark('stride') - 0.12 * hasMark('mud'));
 const reduction = () =>
   1 -
+  (heroId() === 4 ? 0.95 : 1) *
   (1 - merit(4) / 100) *
   (1 - 0.01 * G.defense) *
   (1 - 0.2 * hasMark('iron') + 0.15 * hasMark('crack')) *
@@ -565,7 +568,14 @@ function autoChoice() {
     G.p.hp < G.p.max * 0.35 && G.cards.includes('full') ? 'full' : priority.find((k) => G.cards.includes(k));
   return 'pick' + G.cards.indexOf(pick);
 }
-// Decisions use only normal controls, including attack recovery and dash cooldown.
+// A wave owns a fixed exit. Knockback and charging enemies cannot drag it forward.
+function roadGuard() {
+  if (G.arena) return null;
+  let guard = null;
+  for (const e of G.enemies)
+    if (e.hp > 0 && (!guard || e.exit < guard.exit)) guard = e;
+  return guard;
+}
 function pilot() {
   const p = G.p,
     king = boss();
@@ -601,8 +611,9 @@ function pilot() {
       danger = true;
     if (e.state === 'attack' && ['rush', 'boar'].includes(e.move) && d < 68) danger = true;
   }
-  if (king) {
-    const dx = king.x - p.x;
+  const target = king || roadGuard();
+  if (target) {
+    const dx = target.x - p.x;
     cmd.x = abs(dx) > 30 ? sign(dx) : 0;
   }
   for (const q of G.bullets)
@@ -612,6 +623,21 @@ function pilot() {
   const approach = spike - p.x;
   if (approach < moveSpeed() * 0.71 && approach > 0 && !p.jumps) cmd.jump = 1;
   else if (approach < 72 && p.jumps === 1 && p.vy > -48) cmd.jump = 1;
+  // Approach high pickups even between traps. Stay below them through the second jump.
+  let prize;
+  if (!G.arena && !G.cut) {
+    const lead = moveSpeed() * 0.55;
+    for (const q of G.items) {
+      if (q.dead || q.drop || q.magnet || q.y > -57 || q.x < p.x - 75 ||
+          q.x > p.x + lead || q.x > target?.exit + 15) continue;
+      if (!prize || q.x < prize.x) prize = q;
+    }
+    if (prize) {
+      const dx = prize.x - p.x;
+      cmd.x = abs(dx) < 7 ? 0 : sign(dx);
+      if (!p.jumps || (p.jumps === 1 && p.vy > -60 && prize.y < -84)) cmd.jump = 1;
+    }
+  }
   if (!cmd.jump) {
     if (
       equipped('cast') &&
@@ -627,6 +653,11 @@ function pilot() {
     if (!p.jumps && !cmd.dash && !p.immune) cmd.jump = 1;
   }
   if (danger && !p.immune && !G.guard && !G.cool.lift && !cmd.dash && !cmd.cast) useArt('lift');
+  if (prize) {
+    cmd.cast = cmd.dash = 0;
+    cmd.attack = nearest < reach() + 20;
+    return cmd;
+  }
   if (p.hp < p.max * 0.62) useArt('mend');
   if (nearest < 125 && (king || nearby > 1)) useArt('storm');
   if (danger && !p.immune && !G.guard && useArt('guard')) cmd.dash = cmd.jump = 0;
@@ -1048,7 +1079,7 @@ function useArt(key) {
   }
   if (key !== 'lift') float(arts[key][0], p.x, p.y - 48, paths.find((path) => path[2].includes(key))[1], 9);
   G.cool[key] = artCD(key);
-  discover('art', key);
+  recordCast(key);
   return true;
 }
 // Estimate sustained damage once on entry. New purchases, timed bursts and
@@ -1090,9 +1121,14 @@ const legacyFate = { name: '旧日旅程', life: true, pilot: true };
 const fate = (run = G) => fates[run.fate] || legacyFate;
 const bannerBonus = () => fate().power ? G.kills : 0;
 function prepareBattle() {
-  if (!fate().pilot) G.auto = false;
-  // Old saves retain their world coordinates, including an ongoing boss fight.
   if (G.segment == null && !G.arena) G.segment = 0;
+  // Older saves can have surviving enemies beyond the backtracking limit.
+  for (const e of G.enemies) {
+    if (G.arena || e.exit != null) continue;
+    e.exit = min(arenaGate() - 95, max(G.far, e.x + 72));
+    e.x = clamp(e.x, e.exit - 235, e.exit - 8);
+  }
+  if (!fate().pilot) G.auto = false;
   G.ranks ??= { lift: 1 };
   G.deck ??= [null, null, null, null];
   G.lessons ??= min(20, G.bosses || 0);
@@ -1101,7 +1137,6 @@ function prepareBattle() {
   G.echoes ??= [];
   G.awake ??= freshAwake();
   G.feed ??= [];
-  recoverJournal(G);
   G.marks ??= {};
   G.cool ??= {};
   G.guard ??= 0;
@@ -1178,7 +1213,7 @@ function battleTick(dt) {
 }
 
 function newRun(binding = 'immortal') {
-  const hp = 100 + meta.charms[0] * 10 + merit(3);
+  const hp = 100 + merit(3);
   G = {
     ranks: { lift: 1 },
     deck: [null, null, null, null],
@@ -1206,7 +1241,7 @@ function newRun(binding = 'immortal') {
     formCD: {},
     pulses: [],
     formCounts: {},
-    rerolls: 1,
+    rerolls: 0,
     p: {
       x: 100,
       y: 0,
@@ -1216,7 +1251,7 @@ function newRun(binding = 'immortal') {
       dir: 1,
       hp,
       max: hp,
-      energy: 25 + meta.charms[2] * 15,
+      energy: 25,
       jumps: 0,
       dash: 0,
       cd: 0,
@@ -1237,7 +1272,6 @@ function newRun(binding = 'immortal') {
     kills: 0,
     coins: 0,
     bosses: 0,
-    charms: [...meta.charms],
     medalHp: merit(3),
     skills: {},
     boons: 0,
@@ -1263,12 +1297,13 @@ function newRun(binding = 'immortal') {
   grantMark(choice(['focus', 'spark', 'wall', 'bloom', 'frost', 'counter']), false);
   grantMark(choice(['magnet', 'study', 'harvest', 'drain']), false);
 }
-function spawn(type, x) {
+function spawn(type, x, exit = x + 72) {
   const [hp, power, speed, h] = ENEMIES[type],
     lv = G.stage;
   const maxHP = round(hp * (1 + lv * 0.43 + lv * lv * 0.06));
   const e = {
     id: ++G.serial,
+    exit,
     type,
     x,
     depth: 0,
@@ -1341,7 +1376,8 @@ function populateStretch(index) {
     }
   for (let i = 0; i < 7; i++) {
     const x = start + 325 + 252 * i + round(random() * 32);
-    waves[i].forEach((type, j) => spawn(type, x + 48 * j));
+    const exit = x + 48 * (waves[i].length - 1) + 72;
+    waves[i].forEach((type, j) => spawn(type, x + 48 * j, exit));
     if (G.stage > 2 && i % 2 === 0) spawn(choice(['slime', 'bat', 'oni']), x + 182);
     if (i === 2 || i === 5) item('chest', x + 157, -10);
     else if (i !== 4) {
@@ -1490,7 +1526,7 @@ function lootStep(dt) {
     }
     const r =
       q.type === 'coin'
-        ? 43 + 95 * hasMark('magnet') + 14 * G.charms[3] + skill('reach') * 15
+        ? 43 + 95 * hasMark('magnet') + skill('reach') * 15
         : q.type === 'chest'
           ? 21
           : q.type === 'seal'
@@ -1565,6 +1601,7 @@ function hit(e, mult = 1, dir = 1, melee = false) {
     if (crit) invoke('shadow', e.x);
     if (G.hits % 20 === 0) invoke('edge');
   }
+  meta.hits = (meta.hits || 0) + 1;
   G.streak++;
   G.streakTime = 2.15 + 2 * hasMark('echo') - hasMark('breakChain');
   G.longest = max(G.longest, G.streak);
@@ -1701,8 +1738,12 @@ function reviveHere() {
   p.vx = p.vy = p.dash = p.cd = p.atk = p.chain = p.combo = p.hurt = p.cast = p.jumps = 0;
   p.immune = 3;
   G.bullets = [];
-  // Disperse nearby attackers without granting loot or bypassing the arena.
-  G.enemies = G.enemies.filter((e) => e.type === 'boss' || abs(e.x - p.x) > 220);
+  // Stagger the attackers, keeping their health and the road seal intact.
+  for (const e of G.enemies)
+    if (e.type !== 'boss' && abs(e.x - p.x) <= 220) {
+      e.y = e.type === 'bat' || beasts[e.type]?.fly ? -32 : 0;
+      startEnemyMove(e, 'recover', 1);
+    }
   G.traps = G.traps.filter((x) => abs(x - p.x) > 23);
   const king = boss();
   if (king) {
@@ -1795,7 +1836,7 @@ function heroStep(dt, controls) {
       p.perfect = false;
       p.dash = 0.19;
       p.cd = dashCD() * (1 - 0.06 * rankBonus('dash'));
-      discover('art', 'dash');
+      recordCast('dash');
       p.atk = 0;
       p.vy = 0;
       p.immune = max(p.immune, 0.28);
@@ -1857,7 +1898,7 @@ function heroStep(dt, controls) {
           );
           fx('bolt', e.x, e.y - 16, 0.46, '#78ffff');
         }
-      discover('art', 'cast');
+      recordCast('cast');
       G.awake.casts++;
       invoke('fox');
       fx('ring', p.x, p.y - 18, 0.46, '#56efff', { r: 230 });
@@ -1898,7 +1939,9 @@ function heroStep(dt, controls) {
     }
   }
   const gate = arenaGate();
-  p.x = clamp(p.x + dt * p.vx, G.arena ? gate - 115 : max(roadStart() + 15, G.far - 330), gate + 196);
+  const exit = roadGuard()?.exit ?? gate + 196;
+  p.x = clamp(p.x + dt * p.vx, G.arena ? gate - 115 : max(roadStart() + 15, G.far - 330), exit);
+  if (!G.arena && p.x > G.far) meta.travel = (meta.travel || 0) + min(p.x, gate - 94) - G.far;
   G.far = max(G.far, p.x);
   for (const k of ['jump', 'dash', 'cast', 'strike']) controls[k] = max(0, controls[k] - dt);
 }
@@ -2166,7 +2209,6 @@ function nextStage() {
   G.formCD = {};
   G.cool = {};
   G.guard = 0;
-  G.rerolls = 1;
   G.streak = 0;
   G.streakTime = 0;
   G.arena = false;
@@ -2188,6 +2230,16 @@ function nextStage() {
   rewardMark();
   fillStage();
   hint('第 ' + (G.stage + 1) + ' 境  ·  ' + regions[region()]);
+}
+const rerollPrice = 5;
+function rerollCards() {
+  if (mode !== 'level' || !G.cards || G.rerolls >= 5 || meta.bank < rerollPrice) return false;
+  const fresh = offer(G.cards);
+  if (!fresh.length) return false;
+  G.cards = [...fresh, ...G.cards].slice(0, G.cards.length);
+  G.rerolls++;
+  meta.bank -= rerollPrice;
+  return true;
 }
 function offer(exclude = []) {
   const eligible = Object.keys(abilities).filter(
@@ -2281,7 +2333,7 @@ function step(dt) {
     heroStep(dt, { x: 0, depth: 0, jump: 0, dash: 0, cast: 0, strike: 0 });
   } else heroStep(dt, G.auto ? pilot() : input);
   const gate = arenaGate();
-  if (!G.arena && p.x >= gate - 94) beginArena(gate);
+  if (!G.arena && p.x >= gate - 94 && !roadGuard()) beginArena(gate);
   else if (
     !G.arena &&
     (G.segment + 1) * stretch < L &&
@@ -2291,12 +2343,18 @@ function step(dt) {
     populateStretch(G.segment + 1);
   }
   // Leave extra room for the action buttons on the right of a boss arena.
-  const target = G.arena ? gate + 40 - W / 2 + min(24, W * 0.046) : p.x - W * (p.dir === 1 ? 0.285 : 0.4);
+  const guard = roadGuard();
+  const target = G.arena ? gate + 40 - W / 2 + min(24, W * 0.046)
+    : guard && guard.x < p.x ? (guard.x + p.x - W) / 2
+    : p.x - W * (p.dir === 1 ? 0.285 : 0.4);
   G.cam += (target - G.cam) * min(1, dt * (G.arena ? 4.6 : 8.5));
   G.cam = clamp(G.cam, p.x - W * 0.78, p.x - W * 0.14);
-  G.enemies = G.enemies.filter((e) => e.hp > 0 && (G.arena || e.x > G.far - 480));
+  G.enemies = G.enemies.filter((e) => e.hp > 0);
   if (G.end) return;
-  for (const e of G.enemies) enemyStep(e, dt);
+  for (const e of G.enemies) {
+    enemyStep(e, dt);
+    if (!G.arena) e.x = clamp(e.x, e.exit - 235, e.exit - 8);
+  }
   for (const q of G.bullets) bulletStep(q, dt);
   G.bullets = G.bullets.filter((q) => q.life > 0);
   if (!G.arena && p.hp > 0) {
@@ -2309,6 +2367,8 @@ function step(dt) {
   if (G.xp >= xpNeed() && !G.end && !(G.finisher?.life > 0.75)) {
     G.xp -= xpNeed();
     G.level++;
+    meta.levels = (meta.levels || 0) + 1;
+    G.rerolls = 0;
     G.points++;
     G.cards = offer();
     if (G.cards.length) {
