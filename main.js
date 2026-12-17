@@ -26,6 +26,11 @@ try {
   const saved = window.Realm ? {meta:JSON.parse(localStorage.getItem('road-prefs'))} : JSON.parse(localStorage.getItem(KEY));
   if (saved?.meta) {
     meta = { ...initial, ...saved.meta };
+    // A bad cosmetic slot must not prevent the rest of the save from loading.
+    meta.outfit = wardrobe.map((group,slot)=>{
+      const id=meta.outfit?.[slot];
+      return Number.isInteger(id) && id>=0 && id<group.length-2 ? id : 0;
+    });
     if (validRun(saved.run)) checkpoint = saved.run;
   }
 } catch {
@@ -1244,9 +1249,7 @@ function command(cmd) {
       fitting=Number(cmd.slice(4));
       preview=fitting===5 ? Regalia.selected() : meta.outfit[fitting];
     } else if (cmd.startsWith('try-')) preview=Number(cmd.slice(4));
-    else if (cmd==='inspect') return PixelHD.inspect(
-      fitting===1||fitting===5 ? preview : meta.outfit[1],
-      fitting===3||fitting===5 ? preview : meta.outfit[3]);
+    else if (cmd==='inspect') return PixelHD.inspect(Regalia.previewLook(fitting,preview));
     else if (cmd==='pose') { Regalia.cycle(); return; }
     else if (cmd==='wear' && unlocked(fitting===5 ? 1 : fitting,preview)) {
       if (fitting===5) meta.outfit[1]=meta.outfit[3]=preview;
@@ -1744,12 +1747,12 @@ function frame(now) {
   }
 }
 async function boot() {
+  if (window.PixelHD) PixelHD.init();
   resize();
   audioSettings();
   fullscreenIcon();
   dress();
   await Promise.all([loadArt('sunset'), loadArt('maple'), loadArt('pines'), $('h1 img').decode()]);
-  if (window.PixelHD) PixelHD.init();
   document.getElementById('veil').className = '';
   ready = true;
   changeMode('title');

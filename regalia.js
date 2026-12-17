@@ -413,10 +413,14 @@ window.Regalia = (() => {
       row(btn('pose','演武 · '+poses[motion],'sub'),btn('wear',wearing(id)?'已穿戴':!available(id)?'仅预览':suit?'整套穿戴':'穿戴',
         'primary',wearing(id)||!available(id)?'disabled':'')));
   }
-  function paint(canvas,slot,id,t) {
+  function previewLook(slot,id) {
     const look=meta.outfit.slice();
     if(slot===5) look[1]=look[3]=id;
     else look[slot]=id;
+    return look;
+  }
+  function paint(canvas,slot,id,t) {
+    const look=previewLook(slot,id);
     if(!canvas.dataset.ready){
       if(window.PixelHD?.active){
         canvas.width=208;canvas.height=144;
@@ -466,5 +470,5 @@ window.Regalia = (() => {
     Actors.hero(c,x,57,1,pose,frame%1,t,look);
   }
   const trail=id=>sets[id-5]?.edge;
-  return {trail,has,selected,hero,sword,portrait,panel,paint,cycle};
+  return {trail,has,selected,previewLook,hero,sword,portrait,panel,paint,cycle};
 })();

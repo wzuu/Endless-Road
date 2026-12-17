@@ -2213,7 +2213,7 @@ h2:after {
 .wardrobe:has(.atelier) .row button { height:21rem; width:106rem; font-size:9rem; }
 
 /* The style switch lives next to the existing home tools. */
-#artSwitch { width:51rem; font-size:9rem; }
+#artSwitch { width:30rem; font-size:9rem; }
 #stage.compactTitle header { top:42rem; width:min(40%, calc(var(--title)*.8)); }
 .artModes { display:flex; gap:4rem; }
 .artModes button { width:58rem; padding:0; height:18rem; font-size:9rem; }
