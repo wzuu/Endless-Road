@@ -358,8 +358,13 @@ window.Regalia = (() => {
     if(slot===5) look[1]=look[3]=id;
     else look[slot]=id;
     if(!canvas.dataset.ready){
+      if(window.Cinema?.active){
+        canvas.width=416;canvas.height=288;
+        canvas.getContext('2d').scale(4,4);
+      }
       for(const icon of document.querySelectorAll('canvas[data-tile]')){
         const i=+icon.dataset.tile, ctx=icon.getContext('2d');
+        if(window.Cinema?.active){ Cinema.thumbnail(icon,i,slot===3);continue; }
         ctx.imageSmoothingEnabled=false;
         if(slot===3){
           ctx.scale(.95,.95);

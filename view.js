@@ -7,7 +7,7 @@ function arc(x, y, r, from, to, color, width) {
 }
 function textAt(text, x, y, size, color) {
   labels.save();
-  labels.scale(labels.canvas.width / W, labels.canvas.height / H);
+  labels.scale(labels.canvas.width / W / renderScale, labels.canvas.height / H / renderScale);
   const { a, b, c: skew, d, e, f } = c.getTransform();
   labels.transform(a, b, skew, d, e, f);
   labels.globalAlpha = c.globalAlpha;
@@ -28,7 +28,9 @@ function drawItem(q, t) {
   c.save();
   c.translate(x, y);
   const a = sin(t * 4 + q.seed);
-  if (q.type === 'coin') {
+  if (q.type === 'coin' && window.Cinema?.active) {
+    Cinema.coin(t,q.seed);
+  } else if (q.type === 'coin') {
     const w = 2 + round(3 * abs(sin(t * 3.4 + q.seed * 0.34)));
     light(0, 0, 13, '#ffb500', 0.4);
     rect(-w + 1, -6, 2 * w - 2, 12, '#8e3b1a');
@@ -535,7 +537,8 @@ function renderRun() {
   const dx = meta.shake ? round((random() * 2 - 1) * shake) : 0,
     dy = meta.shake ? round((random() * 2 - 1) * shake) : 0;
   landscape(cam, b, G.age, false);
-  Ground.draw(c, W, H, B + dy, cam - dx, G.age, b);
+  if (window.Cinema?.active) Cinema.road(B+dy,cam-dx,b);
+  else Ground.draw(c, W, H, B + dy, cam - dx, G.age, b);
   c.save();
   c.translate(dx - cam, B + dy);
   if (!G.arena) {

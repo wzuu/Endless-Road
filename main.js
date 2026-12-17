@@ -250,7 +250,12 @@ function paintModel() {
 }
 function dress() {
   Actors.dress(meta.outfit);
-  Actors.portrait($('#fox').getContext('2d'), 0, 0);
+  const fox=$('#fox');
+  if (window.Cinema?.active) Cinema.thumbnail(fox,meta.outfit[1],false);
+  else {
+    if (fox.width!==32) fox.width=fox.height=32;
+    Actors.portrait(fox.getContext('2d'),0,0);
+  }
 }
 let choiceTime = 0, suggested = '';
 function manual() {
@@ -1075,6 +1080,7 @@ function show(to) {
     case 'settings':
       html = panelTitle(
         '游戏设置',
+        (window.Cinema ? Cinema.options() : '') +
         volumeRow('music', '背景音乐') +
           volumeRow('sfx', '动作音效') +
           [['shake', '画面震动']]
@@ -1156,6 +1162,9 @@ function show(to) {
     const key = el.dataset.foe,
       isLord = key.startsWith('boss'),
       ctx = el.getContext('2d');
+    if (window.Cinema?.active) {
+      el.width=288;el.height=240;ctx.scale(3,3);
+    }
     ctx.translate(48, 74);
     const zoom = isLord ? 0.9 : key === 'slime' ? 2.6 : beasts[key] ? 1.43 : 1.55;
     ctx.scale(zoom, zoom);
@@ -1200,6 +1209,7 @@ function pause() {
 }
 function command(cmd) {
   if (window.Realm?.action(cmd)) return;
+  if (window.Cinema && cmd.startsWith('art-')) return Cinema.choose(cmd.slice(4));
   if (page === 'fate') {
     if (cmd === 'back') return back();
     if (cmd.startsWith('fate-') && Object.hasOwn(fates, cmd.slice(5))) embark(cmd.slice(5));
@@ -1736,6 +1746,7 @@ async function boot() {
   fullscreenIcon();
   dress();
   await Promise.all([loadArt('sunset'), loadArt('maple'), loadArt('pines'), $('h1 img').decode()]);
+  if (window.Cinema) Cinema.init();
   document.getElementById('veil').className = '';
   ready = true;
   changeMode('title');
