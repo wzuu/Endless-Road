@@ -34,6 +34,20 @@ with sync_playwright() as pw:
     assert not p.locator('#ranks').count()
     def tap(key):
         p.tap('[data-cmd="'+key+'"]:visible')
+    assert p.evaluate("!Cinema.active && renderScale===1")
+    assert not [u for u in requests if '/art/real-' in u]
+    # The renderer may change resolution but never the camera's logical viewport.
+    viewport = p.evaluate('[W,H,B]')
+    if len(sys.argv)==1:
+        p.route('**/real-night.webp',lambda r:r.abort())
+        tap('art-toggle')
+        p.wait_for_function("document.querySelector('#artSwitch').textContent.includes('像素')")
+        assert not p.evaluate('Cinema.active')
+        p.unroute('**/real-night.webp')
+    tap('art-toggle')
+    p.wait_for_function("Cinema.active && renderScale>=2")
+    assert p.evaluate('[W,H,B]')==viewport
+    assert p.evaluate("skies.every(name=>images['real-'+name].naturalWidth>0)")
     p.keyboard.press('9')
     p.wait_for_selector('.atelier')
     assert p.locator('.pairs .silk').count()==8
@@ -68,8 +82,14 @@ with sync_playwright() as pw:
       }
       return true;
     }""")
+    assert p.evaluate("""() => {
+      const ctx=document.createElement('canvas').getContext('2d');
+      for(const type of Object.keys(ENEMIES)) for(const pose of ['idle','windup','attack','hurt'])
+        for(let i=0;i<3;i++) Actors.enemy(ctx,type,64,70,-1,pose,.4,1.2,i);
+      return true;
+    }""")
     p.reload()
-    p.wait_for_function('ready')
+    p.wait_for_function('ready && Cinema.active')
     assert p.evaluate('meta.outfit')==[0,11,0,10,0]
     tap('start')
     tap('fate-immortal')
@@ -77,6 +97,13 @@ with sync_playwright() as pw:
     p.evaluate("G.rank={revives:0}")
     tap('pause')
     assert not p.locator('[data-cmd=board]').count()
+    tap('settings')
+    frozen=p.evaluate('[G.age,G.stage,G.p.x,G.p.hp,W,H,B]')
+    for key in ['pixel','real','pixel']:
+        tap('art-'+key)
+        p.wait_for_function("Cinema.active==="+('true' if key=='real' else 'false'))
+        assert p.evaluate('[G.age,G.stage,G.p.x,G.p.hp,W,H,B]')==frozen
+    tap('back')
     tap('wardrobe')
     tap('try-7')
     tap('wear')
@@ -86,6 +113,7 @@ with sync_playwright() as pw:
     tap('write0')
     p.reload()
     p.wait_for_function('ready && checkpoint && slots[0]')
+    assert p.evaluate("!Cinema.active && meta.artStyle==='pixel' && renderScale===1")
     tap('start')
     p.wait_for_function("mode==='run'")
     assert not errors, errors

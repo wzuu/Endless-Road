@@ -390,7 +390,7 @@
     const frontY = run ? Math.min(0, -sin(step) * 4) : air ? -4 : 0;
     const backY = run ? Math.min(0, sin(step) * 4) : dash ? -2 : 0;
     const lean = round(bend);
-    ornaments(c, lean-3, h, f, look);
+    if (!window.Cinema?.active) ornaments(c, lean-3, h, f, look);
     let angle = 0.23,
       handX = 4,
       handY = h + 10;
@@ -424,6 +424,11 @@
       if (pose === 'attack3') angle = -1 + 1.04 * arc + 0.2 * recover;
       handX = 7 + lean + cos(angle) * 5 - recover * 6;
       handY = h + 5 + sin(angle) * 4 + recover * 4;
+    }
+    if (window.Cinema?.active) {
+      Cinema.hero(c,look,lean,h,pace,frontY,backY,handX,handY,angle,t,pose);
+      c.restore();
+      return;
     }
     if (look[1]>=5 && window.Regalia) {
       Regalia.hero(c,look,lean,h,pace,frontY,backY,handX,handY,angle,f,pose,blade);
@@ -1597,6 +1602,11 @@
 
   function enemy(c, type, x, y, dir, pose = 'idle', phase = 0, t = 0, biome = 0) {
     begin(c, x, y, dir);
+    if (window.Cinema?.active) {
+      Cinema.enemy(c,type,pose,phase,t,biome);
+      c.restore();
+      return;
+    }
     const wind = pose === 'windup',
       rush = pose === 'attack',
       hit = pose === 'hurt';
