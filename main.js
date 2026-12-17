@@ -1244,6 +1244,9 @@ function command(cmd) {
       fitting=Number(cmd.slice(4));
       preview=fitting===5 ? Regalia.selected() : meta.outfit[fitting];
     } else if (cmd.startsWith('try-')) preview=Number(cmd.slice(4));
+    else if (cmd==='inspect') return Cinema.inspect(
+      fitting===1||fitting===5 ? preview : meta.outfit[1],
+      fitting===3||fitting===5 ? preview : meta.outfit[3]);
     else if (cmd==='pose') { Regalia.cycle(); return; }
     else if (cmd==='wear' && unlocked(fitting===5 ? 1 : fitting,preview)) {
       if (fitting===5) meta.outfit[1]=meta.outfit[3]=preview;
