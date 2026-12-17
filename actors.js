@@ -43,15 +43,16 @@
       for (let x = 0; x < s.length; ++x) if (colors[s[x]]) rect(c, colors[s[x]], x, y);
     });
     return (dst, x, y, w = img.width, h = img.height) =>
-      dst.drawImage(img, round(x + ox), round(y + oy), round(w), round(h));
+      dst.drawImage(window.PixelHD?.detail(img) || img, round(x + ox), round(y + oy), round(w), round(h));
   }
   // Rasterized strokes stay crisp even as the arm rotates.
   function line(c, col, x, y, u, v, size = 1) {
-    const n = Math.max(Math.abs(round(u - x)), Math.abs(round(v - y)), 1);
+    const grid=window.PixelHD?.active?2:1;
+    const n = Math.max(Math.abs(round((u - x)*grid)), Math.abs(round((v - y)*grid)), 1);
     const d = (size - 1) / 2;
     c.fillStyle = col;
     for (let j = 0; j <= n; ++j)
-      c.fillRect(round(x + ((u - x) * j) / n - d), round(y + ((v - y) * j) / n - d), size, size);
+      c.fillRect(round((x + ((u - x) * j) / n - d)*grid)/grid, round((y + ((v - y) * j) / n - d)*grid)/grid, size, size);
   }
   function begin(c, x, y, dir = 1) {
     c.save();
@@ -390,7 +391,7 @@
     const frontY = run ? Math.min(0, -sin(step) * 4) : air ? -4 : 0;
     const backY = run ? Math.min(0, sin(step) * 4) : dash ? -2 : 0;
     const lean = round(bend);
-    if (!window.Cinema?.active) ornaments(c, lean-3, h, f, look);
+    ornaments(c, lean-3, h, f, look);
     let angle = 0.23,
       handX = 4,
       handY = h + 10;
@@ -424,11 +425,6 @@
       if (pose === 'attack3') angle = -1 + 1.04 * arc + 0.2 * recover;
       handX = 7 + lean + cos(angle) * 5 - recover * 6;
       handY = h + 5 + sin(angle) * 4 + recover * 4;
-    }
-    if (window.Cinema?.active) {
-      Cinema.hero(c,look,lean,h,pace,frontY,backY,handX,handY,angle,t,pose);
-      c.restore();
-      return;
     }
     if (look[1]>=5 && window.Regalia) {
       Regalia.hero(c,look,lean,h,pace,frontY,backY,handX,handY,angle,f,pose,blade);
@@ -1602,11 +1598,6 @@
 
   function enemy(c, type, x, y, dir, pose = 'idle', phase = 0, t = 0, biome = 0) {
     begin(c, x, y, dir);
-    if (window.Cinema?.active) {
-      Cinema.enemy(c,type,pose,phase,t,biome);
-      c.restore();
-      return;
-    }
     const wind = pose === 'windup',
       rush = pose === 'attack',
       hit = pose === 'hurt';

@@ -251,11 +251,11 @@ function paintModel() {
 function dress() {
   Actors.dress(meta.outfit);
   const fox=$('#fox');
-  if (window.Cinema?.active) Cinema.thumbnail(fox,meta.outfit[1],false);
-  else {
-    if (fox.width!==32) fox.width=fox.height=32;
-    Actors.portrait(fox.getContext('2d'),0,0);
-  }
+  const scale=window.PixelHD?.active?2:1;
+  fox.width=fox.height=32*scale;
+  const ctx=fox.getContext('2d');
+  ctx.scale(scale,scale);
+  Actors.portrait(ctx,0,0);
 }
 let choiceTime = 0, suggested = '';
 function manual() {
@@ -1080,7 +1080,7 @@ function show(to) {
     case 'settings':
       html = panelTitle(
         '游戏设置',
-        (window.Cinema ? Cinema.options() : '') +
+        (window.PixelHD ? PixelHD.options() : '') +
         volumeRow('music', '背景音乐') +
           volumeRow('sfx', '动作音效') +
           [['shake', '画面震动']]
@@ -1162,8 +1162,8 @@ function show(to) {
     const key = el.dataset.foe,
       isLord = key.startsWith('boss'),
       ctx = el.getContext('2d');
-    if (window.Cinema?.active) {
-      el.width=288;el.height=240;ctx.scale(3,3);
+    if (window.PixelHD?.active) {
+      el.width=192;el.height=160;ctx.scale(2,2);
     }
     ctx.translate(48, 74);
     const zoom = isLord ? 0.9 : key === 'slime' ? 2.6 : beasts[key] ? 1.43 : 1.55;
@@ -1209,7 +1209,7 @@ function pause() {
 }
 function command(cmd) {
   if (window.Realm?.action(cmd)) return;
-  if (window.Cinema && cmd.startsWith('art-')) return Cinema.choose(cmd.slice(4));
+  if (window.PixelHD && cmd.startsWith('art-')) return PixelHD.choose(cmd.slice(4));
   if (page === 'fate') {
     if (cmd === 'back') return back();
     if (cmd.startsWith('fate-') && Object.hasOwn(fates, cmd.slice(5))) embark(cmd.slice(5));
@@ -1244,7 +1244,7 @@ function command(cmd) {
       fitting=Number(cmd.slice(4));
       preview=fitting===5 ? Regalia.selected() : meta.outfit[fitting];
     } else if (cmd.startsWith('try-')) preview=Number(cmd.slice(4));
-    else if (cmd==='inspect') return Cinema.inspect(
+    else if (cmd==='inspect') return PixelHD.inspect(
       fitting===1||fitting===5 ? preview : meta.outfit[1],
       fitting===3||fitting===5 ? preview : meta.outfit[3]);
     else if (cmd==='pose') { Regalia.cycle(); return; }
@@ -1749,7 +1749,7 @@ async function boot() {
   fullscreenIcon();
   dress();
   await Promise.all([loadArt('sunset'), loadArt('maple'), loadArt('pines'), $('h1 img').decode()]);
-  if (window.Cinema) Cinema.init();
+  if (window.PixelHD) PixelHD.init();
   document.getElementById('veil').className = '';
   ready = true;
   changeMode('title');
