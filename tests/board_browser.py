@@ -53,6 +53,10 @@ with sync_playwright() as pw:
     assert p.locator('.pairs .silk').count()==8
     for i in range(5,12):
         tap('try-'+str(i))
+        tap('inspect')
+        assert p.locator('dialog.heroStudy').is_visible()
+        p.keyboard.press('Escape')
+        p.wait_for_selector('dialog.heroStudy',state='detached')
         tap('wear')
         assert p.evaluate('[meta.outfit[1],meta.outfit[3]]')==[i,i]
     tap('pose')
