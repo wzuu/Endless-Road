@@ -68,7 +68,7 @@ test('Session cookie, WS, database restart, rankings, opt-out and name limits',a
   }
   t.after(async()=>{await stop();fs.rmSync(data,{recursive:true,force:true})});
   await launch();
-  assert.doesNotMatch(await (await fetch(origin+'/')).text(), /(regalia|cinema)\.js/);
+  assert.doesNotMatch(await (await fetch(origin+'/')).text(), /(regalia|pixel-hd)\.js/);
   const post=()=>fetch(origin+'/session',{method:'POST',headers:{origin}});
   const r=await post(), cookie=r.headers.get('set-cookie').split(';')[0];
   const headers={origin,cookie};
