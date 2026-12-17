@@ -51,8 +51,8 @@ function resize() {
   const density = min(2, window.devicePixelRatio || 1);
   labels.canvas.width = round(w * density);
   labels.canvas.height = round(h * density);
-  stage.classList.toggle('compactTitle',!!window.Cinema && W<460);
-  renderScale = window.Cinema?.active ? clamp(ceil(unit*density),2,4) : 1;
+  stage.classList.toggle('compactTitle',!!window.PixelHD && W<460);
+  renderScale = window.PixelHD?.active ? 2 : 1;
   world.width = sky.width = W*renderScale;
   world.height = sky.height = H*renderScale;
   c.scale(renderScale,renderScale);
@@ -62,7 +62,7 @@ function resize() {
   stage.style.setProperty('--pad', min(1, W / 463, H / 245));
   stage.style.setProperty('--title', min(213, H * 0.812) + 'rem');
   skyKey = '';
-  c.imageSmoothingEnabled = renderScale > 1;
+  c.imageSmoothingEnabled = false;
 }
 const rect = (x, y, w, h, color) => {
   c.fillStyle = color;
@@ -75,11 +75,6 @@ function oval(x, y, w, h, color) {
   c.fill();
 }
 function line(x, y, a, b, color, size = 1) {
-  if (renderScale>1) {
-    c.beginPath(); c.moveTo(x,y); c.lineTo(a,b);
-    c.strokeStyle=color; c.lineWidth=size; c.stroke();
-    return;
-  }
   const n = ceil(max(abs(a - x), abs(b - y))) || 1;
   for (let i = 0; i <= n; i++) rect(x + ((a - x) * i) / n, y + ((b - y) * i) / n, size, size, color);
 }
@@ -286,7 +281,6 @@ function panorama(img, x, y, width, height, b) {
 }
 function landscape(cam, b, t, home) {
   lamps.length = 0;
-  if (window.Cinema?.active) return Cinema.landscape(cam,b,t,home);
   const drift = clamp(2 / (W / H) - 0.91, 0.05, 0.18);
   const shift = home ? 0 : round((0.5 + 0.5 * sin(cam / 880)) * W * drift);
   const key = b + ':' + shift + ':' + home;
@@ -362,7 +356,6 @@ function landscape(cam, b, t, home) {
   }
 }
 function wind(b, t, cam, home) {
-  if (window.Cinema?.active) return Cinema.weather(b,t,cam);
   for (let i = 0; i < (home ? 48 : 30); i++) {
     const x =
       mod(i * 145.7 + sin(t + i) * 8 - t * (15 + (i % 3) * 8) - cam * (0.43 + (i % 5) * 0.19), W + 40) - 20;
@@ -384,8 +377,7 @@ function wind(b, t, cam, home) {
 }
 function titleScene() {
   landscape(0, 0, T, true);
-  if (window.Cinema?.active) Cinema.road(B,0,0);
-  else Ground.draw(c, W, H, B, 0, T, 0);
+  Ground.draw(c, W, H, B, 0, T, 0);
   const x = round(W * 0.234);
   shadow(x, B + 1, 24, 4);
   const scale = clamp(W / 311, 1.29, 1.48);

@@ -47,7 +47,7 @@ const assets=new Map();
 const html=fs.readFileSync(path.join(root,'index.html'),'utf8')
   .replace(/<span id="version">[^<]+/, '<span id="version">v'+version)
   .replace('<script src="regalia.js"></script>', '')
-  .replace('<script src="cinema.js"></script>', '')
+  .replace('<script src="pixel-hd.js"></script>', '')
   .replace('<!-- cloud-nav -->','<b></b><button data-cmd="board"><i data-icon="podium"></i>天地榜</button>')
   .replace('<!-- cloud-scripts -->','<script src="realm.js"></script><script src="nickname.js"></script><script src="leaderboard.js"></script>');
 assets.set('/', ['text/html; charset=utf-8',html]);
@@ -57,7 +57,7 @@ for(const [,file] of html.matchAll(/<script src="([\w.-]+\.js)">/g))
 assets.set('/style.css',['text/css',fs.readFileSync(path.join(root,'style.css'))]);
 for(const name of fs.readdirSync(path.join(root,'art'))) {
   const type={'.svg':'image/svg+xml','.webp':'image/webp','.woff':'font/woff','.txt':'text/plain'}[path.extname(name)];
-  if(type && !name.startsWith('real-')) assets.set('/art/'+name,[type,fs.readFileSync(path.join(root,'art',name))]);
+  if(type) assets.set('/art/'+name,[type,fs.readFileSync(path.join(root,'art',name))]);
 }
 function allowed(req,kind,max) {
   const key=(req.headers['x-real-ip'] || req.socket.remoteAddress)+kind;

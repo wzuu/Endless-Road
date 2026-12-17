@@ -19,31 +19,38 @@ window.Regalia = (() => {
   const {round,cos,sin,PI}=Math, ink='#120e24', white='#fffef4', skin='#ffdab2';
   // Horizontal spans and stepped lines keep small sprites crisp on the game canvas.
   function brush(c) {
+    const grid=window.PixelHD?.active?2:1;
+    const snap=n=>round(n*grid)/grid;
     function dot(color,x,y,w=1,h=1) {
-      c.fillStyle=color; c.fillRect(round(x),round(y),w,h);
+      c.fillStyle=color; c.fillRect(snap(x),snap(y),w,h);
     }
     function line(color,x,y,u,v,w=1) {
-      const n=Math.max(1,Math.ceil(Math.max(Math.abs(u-x),Math.abs(v-y)))), r=(w-1)/2;
+      const n=Math.max(1,Math.ceil(Math.max(Math.abs(u-x),Math.abs(v-y))*grid)), r=(w-1)/2;
       c.fillStyle=color;
-      for(let i=0;i<=n;i++) c.fillRect(round(x+(u-x)*i/n-r),round(y+(v-y)*i/n-r),w,w);
+      for(let i=0;i<=n;i++) c.fillRect(snap(x+(u-x)*i/n-r),snap(y+(v-y)*i/n-r),w,w);
     }
     function poly(color,...xy) {
       c.fillStyle=color;
       let top=Infinity,bottom=-Infinity;
       for(let j=1;j<xy.length;j+=2) {top=Math.min(top,xy[j]);bottom=Math.max(bottom,xy[j]);}
-      for(let y=round(top);y<round(bottom);y++){
+      for(let y=snap(top);y<snap(bottom);y+=1/grid){
         const xs=[];
         for(let i=0,j=xy.length-2;i<xy.length;j=i,i+=2){
           const a=xy[i+1],b=xy[j+1];
-          if ((a>y+.5)!==(b>y+.5)) xs.push(xy[i]+(xy[j]-xy[i])*(y+.5-a)/(b-a));
+          if ((a>y+.5/grid)!==(b>y+.5/grid)) xs.push(xy[i]+(xy[j]-xy[i])*(y+.5/grid-a)/(b-a));
         }
         xs.sort((a,b)=>a-b);
-        for(let i=0;i<xs.length;i+=2)c.fillRect(round(xs[i]),y,round(xs[i+1])-round(xs[i]),1);
+        for(let i=0;i<xs.length;i+=2)c.fillRect(snap(xs[i]),y,snap(xs[i+1])-snap(xs[i]),1/grid);
       }
     }
     function jewel(x,y,col,size=2) {
       for(let i=-size;i<=size;i++)dot(ink,x-size+Math.abs(i),y+i,2*(size-Math.abs(i))+1);
       dot(col,x-1,y-1,3,3);dot(white,x,y-1);dot('#fff8',x-1,y);
+      if(grid===2){
+        dot('#14204b99',x-1,y+1.5,2.5,.5);
+        dot('#ffffffbb',x-.5,y-.5,.5,.5);
+        dot('#fcf6bb',x+1.5,y,.5,1);
+      }
     }
     return {dot,line,poly,jewel};
   }
@@ -124,6 +131,29 @@ window.Regalia = (() => {
         }
       }
     }
+    if(window.PixelHD?.active) {
+      if(id===7){
+        for(let i=0;i<5;i++)line('#b9c9e8',-7+i,-5,-8+i,-3+i%2,.5);
+        line('#f4bdc5',7,-4,10,-3,.5);dot(white,5.5,-9,.5,.5);
+        line('#9a8fac',8,-5,9.5,-5.5,.5);
+      } else if(id===11){
+        for(const d of [-1,1]){
+          line('#fff0a6',d*6,-10,d*9,-16,.5);
+          line(dark,d*6,-9,d*8,-12,.5);
+          line('#ff7053',d*2,-14,d*4,-12,.5);
+        }
+        line('#ffcf7e',-6,-12,1,-8,.5);line('#ffe198',4,-9,7,-12,.5);
+        for(let i=0;i<3;i++)line(dark,3+i,-4,3.5+i,-2,.5);
+      } else {
+        const shine=id===9?'#686998':id===6?'#ff9b61':'#fffdf2';
+        for(let i=0;i<3;i++){
+          line(shine,-6+i*2,-12-i%2,-3+i*2,-14-i%2,.5);
+          line(shade,-6+i*2,-10,-7+i*2,-7-i%2,.5);
+        }
+        dot(white,2.5,-5.5,.5,.5);dot('#f99b75',5.5,-3,.5,.5);
+        if(id===5||id===8)line(metal,-5,-17,-2,-16,.5);
+      }
+    }
     c.restore();
   }
   function portrait(c,id){
@@ -145,6 +175,10 @@ window.Regalia = (() => {
         const f=j/7, k=sin(f*PI);
         const a=ax+(bx-ax)*f+k*bias, b=ay+(by-ay)*f+k*2*sin(5*t-4*f);
         line(col,u,v,a,b,Math.max(1,round(width*(1-f*.78))));
+        if(window.PixelHD?.active && width>3){
+          line('#180d313b',u,v+.5,a,b+.5,.5);
+          line('#ffefce55',u,v-1,a,b-1,.5);
+        }
         line(light,u,v-width*(1-f)*.32,a,b-width*(1-f)*.32);
         u=a;v=b;
       }
@@ -243,6 +277,23 @@ window.Regalia = (() => {
       line('#e94454',x-11,h-4,x-9,h+1);
       jewel(x-7,h+3,gem);
     }
+    if(window.PixelHD?.active){
+      // Embroidered hems, segmented vambraces and boot seams follow the same joints.
+      for(let j=1;j<=3;j++){
+        const f=j/4, u=elbow+(hx-elbow)*f,v=ey+(hy-ey)*f;
+        line(dog?shade:dark,u-.5,v-1.5,u+.5,v+1,.5);
+        dot(dog?white:metal,u,v-1,.5,.5);
+      }
+      for(const [u,v] of [[pace,front],[-pace-1,back]]){
+        line(dog?shade:dark,u-1.5,v-1,u+2,v-1,.5);
+        dot(dog?shade:metal,u+1,v-3,1,.5);
+      }
+      if(armored || id===6) {
+        line(white,x-9,h-.5,x-4,h+1,.5);
+        line(metal,x-9,h+5,x-6,h+6,.5);
+      }
+      if(red||id===10||id===9)line(metal,waist-5,hip-1,waist-8-wind,-4,.5);
+    }
     blade(c,hx,hy,pose==='idle' ? .29 : angle,t,look[3]);
     dot(ink,hx-2,hy-2,5,5);dot(dog?white:lit,hx-1,hy-1,3,3);dot(metal,hx-1,hy-1,3);dot(white,hx-1,hy-1);
     for(let i=0;i<5;i++){
@@ -315,6 +366,14 @@ window.Regalia = (() => {
       }
       stroke(metal,3,-5,5,4,2);
     }
+    if(window.PixelHD?.active){
+      stroke('#ffffffbd',7,-.5,len-2,-.5,.5);
+      stroke(dark,-5,-.5,1,-.5,.5);
+      for(let i=8;i<17;i+=3){
+        stroke(metal,i,-1,i+1,0,.5);stroke(metal,i+1,0,i,1,.5);
+      }
+      for(let i=-5;i<2;i+=1.5)stroke(metal,i,-1,i+.5,1,.5);
+    }
     jewel(X(4,0),Y(4,0),gem);
     const glint=6+(t*16)%37;
     if(glint<len-1) {
@@ -346,8 +405,7 @@ window.Regalia = (() => {
         'aria-pressed="'+(i===id)+'" aria-label="'+name(i)+(active?' 已穿戴':'')+'"');
     }).join('');
     const label=suit?name(id)+' · '+weapon(id):name(id)+(slot===1 && id<5?' · '+heroTraits[id]:'');
-    const heroId=slot===1||suit?id:meta.outfit[1];
-    const inspect=window.Cinema?.active && heroId>=5 ? btn('inspect','放大','inspect') : '';
+    const inspect=window.PixelHD?.active ? btn('inspect','放大','inspect') : '';
     const hint=!available(id)?chapters[slot][0]+' ×'+tiers[id]+' 任一成就解锁':label;
     return panelTitle('行装阁','<div class="tiers silkTabs">'+tabs+'</div><div class="atelier">'+
       '<div class="plinth"><canvas id="model" width="104" height="72"></canvas>'+inspect+'<div>'+hint+'</div></div>'+
@@ -360,13 +418,13 @@ window.Regalia = (() => {
     if(slot===5) look[1]=look[3]=id;
     else look[slot]=id;
     if(!canvas.dataset.ready){
-      if(window.Cinema?.active){
-        canvas.width=416;canvas.height=288;
-        canvas.getContext('2d').scale(4,4);
+      if(window.PixelHD?.active){
+        canvas.width=208;canvas.height=144;
+        canvas.getContext('2d').scale(2,2);
       }
       for(const icon of document.querySelectorAll('canvas[data-tile]')){
         const i=+icon.dataset.tile, ctx=icon.getContext('2d');
-        if(window.Cinema?.active){ Cinema.thumbnail(icon,i,slot===3);continue; }
+        if(window.PixelHD?.active){ icon.width=icon.height=64;ctx.scale(2,2); }
         ctx.imageSmoothingEnabled=false;
         if(slot===3){
           ctx.scale(.95,.95);

@@ -2213,24 +2213,15 @@ h2:after {
 .wardrobe:has(.atelier) .row button { height:21rem; width:106rem; font-size:9rem; }
 
 /* The style switch lives next to the existing home tools. */
-#artSwitch { width:52rem; font-size:9rem; gap:3rem; }
-#artSwitch svg { width:12rem; }
+#artSwitch { width:51rem; font-size:9rem; }
 #stage.compactTitle header { top:42rem; width:min(40%, calc(var(--title)*.8)); }
-#stage.cinematic .tool:before,#stage.cinematic .tool:after { clip-path:none; border-radius:4rem; }
-#stage.cinematic .library button { clip-path:none; border-radius:4rem; }
-#stage.cinematic .tool:after { background:linear-gradient(#482f25eb,#201817ed); }
-#stage.cinematic .library button { background:#211513d9; }
-#stage.cinematic .panel.settings { background:linear-gradient(125deg,#38261f,#191827 60%); }
-#stage.cinematic .plinth canvas { image-rendering:auto; }
-#stage.cinematic :is(#world,#sky,#model,#fox,canvas[data-foe],canvas[data-tile]) { image-rendering:auto; }
-#stage.cinematic #vignette { background:radial-gradient(ellipse at 50% 46%,transparent 42%,#130f245e 100%); }
 .artModes { display:flex; gap:4rem; }
-.artModes button { width:48rem; padding:0; height:18rem; font-size:9rem; }
+.artModes button { width:58rem; padding:0; height:18rem; font-size:9rem; }
 .artModes button[aria-pressed=true] { border-color:#ffd180; color:#ffe09e; background:#623728; }
 
 .plinth .inspect { position:absolute; top:4rem; right:4rem; font-size:8rem; padding:3rem 6rem; color:#ffe4ae; border:1px solid #c5a06a; background:#140d1ebe; border-radius:3rem; }
 .heroStudy { border:1px solid #d5b277; padding:0; margin:auto; background:radial-gradient(ellipse at 42% 42%,#655366,#291e32 53%,#12111c); color:#ffe9bc; }
 .heroStudy::backdrop { background:#090513db; }
-.heroStudy canvas { display:block; image-rendering:auto; width:min(94vw,111vh); height:auto; }
+.heroStudy canvas { display:block; image-rendering:pixelated; width:min(94vw,126vh); height:auto; }
 .heroStudy strong { position:absolute; right:4%; bottom:5%; font:600 clamp(14px,2.7vh,24px) Road,serif; }
 .heroStudy button { position:absolute; top:8px; right:8px; font-size:24px; width:36px; height:36px; border-radius:50%; background:#100e18aa; }

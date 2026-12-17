@@ -34,20 +34,33 @@ with sync_playwright() as pw:
     assert not p.locator('#ranks').count()
     def tap(key):
         p.tap('[data-cmd="'+key+'"]:visible')
-    assert p.evaluate("!Cinema.active && renderScale===1")
+    assert p.evaluate("!PixelHD.active && renderScale===1")
     assert not [u for u in requests if '/art/real-' in u]
     # The renderer may change resolution but never the camera's logical viewport.
     viewport = p.evaluate('[W,H,B]')
-    if len(sys.argv)==1:
-        p.route('**/real-night.webp',lambda r:r.abort())
-        tap('art-toggle')
-        p.wait_for_function("document.querySelector('#artSwitch').textContent.includes('像素')")
-        assert not p.evaluate('Cinema.active')
-        p.unroute('**/real-night.webp')
+    sprite = '''() => {
+      const tile=document.createElement('canvas'), s=renderScale;
+      tile.width=80*s;tile.height=56*s;
+      const ctx=tile.getContext('2d');
+      ctx.scale(s,s);
+      Actors.hero(ctx,36,49,1,'idle',0,1.3,[0,11,0,11,0]);
+      const data=new Uint32Array(ctx.getImageData(0,0,tile.width,tile.height).data.buffer);
+      return Array.from(data);
+    }'''
+    normal=p.evaluate(sprite)
     tap('art-toggle')
-    p.wait_for_function("Cinema.active && renderScale>=2")
+    hd=p.evaluate(sprite)
+    assert len(hd)==len(normal)*4
+    assert any(hd[i]!=hd[i+1] for i in range(0,len(hd),2))
+    tap('art-toggle')
+    assert p.evaluate(sprite)==normal
+    tap('art-toggle')
+    p.wait_for_function("PixelHD.active && renderScale===2")
     assert p.evaluate('[W,H,B]')==viewport
-    assert p.evaluate("skies.every(name=>images['real-'+name].naturalWidth>0)")
+    assert p.evaluate("world.width===W*2 && !c.imageSmoothingEnabled")
+    p.evaluate("meta.artStyle='real';save()")
+    p.reload()
+    p.wait_for_function("ready && PixelHD.active && meta.artStyle==='hd'")
     p.keyboard.press('9')
     p.wait_for_selector('.atelier')
     assert p.locator('.pairs .silk').count()==8
@@ -93,7 +106,7 @@ with sync_playwright() as pw:
       return true;
     }""")
     p.reload()
-    p.wait_for_function('ready && Cinema.active')
+    p.wait_for_function('ready && PixelHD.active')
     assert p.evaluate('meta.outfit')==[0,11,0,10,0]
     tap('start')
     tap('fate-immortal')
@@ -103,9 +116,9 @@ with sync_playwright() as pw:
     assert not p.locator('[data-cmd=board]').count()
     tap('settings')
     frozen=p.evaluate('[G.age,G.stage,G.p.x,G.p.hp,W,H,B]')
-    for key in ['pixel','real','pixel']:
+    for key in ['pixel','hd','pixel']:
         tap('art-'+key)
-        p.wait_for_function("Cinema.active==="+('true' if key=='real' else 'false'))
+        p.wait_for_function("PixelHD.active==="+('true' if key=='hd' else 'false'))
         assert p.evaluate('[G.age,G.stage,G.p.x,G.p.hp,W,H,B]')==frozen
     tap('back')
     tap('wardrobe')
@@ -117,7 +130,7 @@ with sync_playwright() as pw:
     tap('write0')
     p.reload()
     p.wait_for_function('ready && checkpoint && slots[0]')
-    assert p.evaluate("!Cinema.active && meta.artStyle==='pixel' && renderScale===1")
+    assert p.evaluate("!PixelHD.active && meta.artStyle==='pixel' && renderScale===1")
     tap('start')
     p.wait_for_function("mode==='run'")
     assert not errors, errors

@@ -342,8 +342,8 @@
       ctx.fillStyle = bottom;
       ctx.fillRect(0, floorY + depth, width, height - floorY - depth);
     }
-    for (let x = start(round(cameraX)); x < width; x += span) ctx.drawImage(stone, x, floorY - above - 12);
-    for (let x = start(near); x < width; x += span) ctx.drawImage(plants, x, height - front);
+    for (let x = start(round(cameraX)); x < width; x += span) ctx.drawImage(window.PixelHD?.detail(stone,true) || stone, x, floorY - above - 12, stone.width, stone.height);
+    for (let x = start(near); x < width; x += span) ctx.drawImage(window.PixelHD?.detail(plants,true) || plants, x, height - front, plants.width, plants.height);
     const alpha = ctx.globalAlpha;
     for (let i = floor((near - 50) / 84); i * 84 < near + width + 50; i++) {
       const u = round(i * 84 - near + 29 * cos(i * 3) + 15 * sin(i * 27 + t));
