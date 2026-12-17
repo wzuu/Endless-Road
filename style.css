@@ -2227,3 +2227,10 @@ h2:after {
 .artModes { display:flex; gap:4rem; }
 .artModes button { width:48rem; padding:0; height:18rem; font-size:9rem; }
 .artModes button[aria-pressed=true] { border-color:#ffd180; color:#ffe09e; background:#623728; }
+
+.plinth .inspect { position:absolute; top:4rem; right:4rem; font-size:8rem; padding:3rem 6rem; color:#ffe4ae; border:1px solid #c5a06a; background:#140d1ebe; border-radius:3rem; }
+.heroStudy { border:1px solid #d5b277; padding:0; margin:auto; background:radial-gradient(ellipse at 42% 42%,#655366,#291e32 53%,#12111c); color:#ffe9bc; }
+.heroStudy::backdrop { background:#090513db; }
+.heroStudy canvas { display:block; image-rendering:auto; width:min(94vw,111vh); height:auto; }
+.heroStudy strong { position:absolute; right:4%; bottom:5%; font:600 clamp(14px,2.7vh,24px) Road,serif; }
+.heroStudy button { position:absolute; top:8px; right:8px; font-size:24px; width:36px; height:36px; border-radius:50%; background:#100e18aa; }

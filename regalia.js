@@ -346,9 +346,11 @@ window.Regalia = (() => {
         'aria-pressed="'+(i===id)+'" aria-label="'+name(i)+(active?' 已穿戴':'')+'"');
     }).join('');
     const label=suit?name(id)+' · '+weapon(id):name(id)+(slot===1 && id<5?' · '+heroTraits[id]:'');
+    const heroId=slot===1||suit?id:meta.outfit[1];
+    const inspect=window.Cinema?.active && heroId>=5 ? btn('inspect','放大','inspect') : '';
     const hint=!available(id)?chapters[slot][0]+' ×'+tiers[id]+' 任一成就解锁':label;
     return panelTitle('行装阁','<div class="tiers silkTabs">'+tabs+'</div><div class="atelier">'+
-      '<div class="plinth"><canvas id="model" width="104" height="72"></canvas><div>'+hint+'</div></div>'+
+      '<div class="plinth"><canvas id="model" width="104" height="72"></canvas>'+inspect+'<div>'+hint+'</div></div>'+
       '<div class="silks '+(suit?'pairs':multi?'singles':'extras')+'">'+tiles+'</div></div>'+
       row(btn('pose','演武 · '+poses[motion],'sub'),btn('wear',wearing(id)?'已穿戴':!available(id)?'仅预览':suit?'整套穿戴':'穿戴',
         'primary',wearing(id)||!available(id)?'disabled':'')));
