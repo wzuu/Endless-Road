@@ -4,7 +4,7 @@ window.PixelHD = (() => {
   let active = false;
   function sync() {
     const button = $('#artSwitch');
-    button.innerHTML = icon('eye') + (active ? '高清像素' : '原版像素');
+    button.textContent = active ? '高清' : '像素';
     button.setAttribute('aria-label',active ? '切换到原版像素' : '切换到高清像素');
     for (const el of document.querySelectorAll('.artModes button'))
       el.setAttribute('aria-pressed',String((el.dataset.cmd==='art-hd')===active));
@@ -14,7 +14,9 @@ window.PixelHD = (() => {
       btn(i?'art-hd':'art-pixel',name,'sub','aria-pressed="'+(!!i===active)+'"')).join('')+'</div>');
   }
   function choose(value) {
-    active=value==='toggle' ? !active : value==='hd';
+    const next=value==='toggle' ? !active : value==='hd';
+    if(next===active) return;
+    active=next;
     meta.artStyle=active?'hd':'pixel';
     sync();
     resize();
@@ -23,8 +25,9 @@ window.PixelHD = (() => {
   }
   function init() {
     $('.toolbox').insertAdjacentHTML('afterbegin','<button id="artSwitch" class="tool" data-cmd="art-toggle"></button>');
-    if (['real','hd'].includes(meta.artStyle)) choose('hd');
-    else sync();
+    active=['real','hd'].includes(meta.artStyle);
+    meta.artStyle=active?'hd':'pixel';
+    sync();
   }
   // Bake half-unit bevels and broken highlights into reusable pixel sheets once.
   // Alpha and the four child pixels' footprint always match the original cell.
@@ -64,15 +67,14 @@ window.PixelHD = (() => {
     cache.set(src,out);
     return out;
   }
-  function inspect(id,weapon) {
+  function inspect(look) {
+    const [,id,,weapon]=look;
     const dialog=document.createElement('dialog');
     dialog.className='heroStudy';
     dialog.innerHTML='<canvas width="184" height="128"></canvas><strong></strong><button aria-label="关闭预览">×</button>';
     dialog.querySelector('strong').textContent=wardrobe[1][id+2]+' · '+wardrobe[3][weapon+2];
     const ctx=dialog.querySelector('canvas').getContext('2d');
     ctx.scale(2,2);
-    const look=meta.outfit.slice();
-    look[1]=id;look[3]=weapon;
     Actors.hero(ctx,44,53,1,'idle',0,1.3,look);
     dialog.onkeydown=e=>e.stopPropagation();
     dialog.onclick=()=>dialog.close();

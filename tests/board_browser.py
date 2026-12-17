@@ -34,6 +34,8 @@ with sync_playwright() as pw:
     assert not p.locator('#ranks').count()
     def tap(key):
         p.tap('[data-cmd="'+key+'"]:visible')
+    switch=p.locator('#artSwitch')
+    assert switch.text_content()=='像素' and not switch.locator('svg').count()
     assert p.evaluate("!PixelHD.active && renderScale===1")
     assert not [u for u in requests if '/art/real-' in u]
     # The renderer may change resolution but never the camera's logical viewport.
@@ -49,6 +51,7 @@ with sync_playwright() as pw:
     }'''
     normal=p.evaluate(sprite)
     tap('art-toggle')
+    assert switch.text_content()=='高清'
     hd=p.evaluate(sprite)
     assert len(hd)==len(normal)*4
     assert any(hd[i]!=hd[i+1] for i in range(0,len(hd),2))
@@ -58,9 +61,11 @@ with sync_playwright() as pw:
     p.wait_for_function("PixelHD.active && renderScale===2")
     assert p.evaluate('[W,H,B]')==viewport
     assert p.evaluate("world.width===W*2 && !c.imageSmoothingEnabled")
-    p.evaluate("meta.artStyle='real';save()")
+    p.evaluate("meta.artStyle='real';meta.outfit=[null,999,0,10];save()")
     p.reload()
     p.wait_for_function("ready && PixelHD.active && meta.artStyle==='hd'")
+    assert switch.text_content()=='高清'
+    assert p.evaluate('meta.outfit')==[0,0,0,10,0]
     p.keyboard.press('9')
     p.wait_for_selector('.atelier')
     assert p.locator('.pairs .silk').count()==8
@@ -72,6 +77,20 @@ with sync_playwright() as pw:
         p.wait_for_selector('dialog.heroStudy',state='detached')
         tap('wear')
         assert p.evaluate('[meta.outfit[1],meta.outfit[3]]')==[i,i]
+    for slot in (0,2,4):
+        tap('fit-'+str(slot))
+        tap('try-1')
+        tap('inspect')
+        assert p.evaluate('''slot=>{
+          const cv=document.createElement('canvas');
+          cv.width=184;cv.height=128;
+          const ctx=cv.getContext('2d');ctx.scale(2,2);
+          const look=meta.outfit.slice();look[slot]=1;
+          Actors.hero(ctx,44,53,1,'idle',0,1.3,look);
+          return meta.outfit[slot]===0 && cv.toDataURL()===document.querySelector('.heroStudy canvas').toDataURL();
+        }''',slot)
+        p.keyboard.press('Escape')
+        p.wait_for_selector('dialog.heroStudy',state='detached')
     tap('pose')
     tap('pose')
     assert '连斩' in p.locator('[data-cmd=pose]').text_content()
@@ -115,6 +134,7 @@ with sync_playwright() as pw:
     tap('pause')
     assert not p.locator('[data-cmd=board]').count()
     tap('settings')
+    assert p.locator('.artModes button').all_text_contents()==['原版像素','高清像素']
     frozen=p.evaluate('[G.age,G.stage,G.p.x,G.p.hp,W,H,B]')
     for key in ['pixel','hd','pixel']:
         tap('art-'+key)
