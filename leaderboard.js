@@ -92,7 +92,7 @@ const Board = (() => {
   }
   function showProfile() {
     if (!active()) return;
-    get('strong').textContent = player.nickname || '无名旅人';
+    get('strong').textContent = nicknameError.display(player.nickname, player.playerId);
     get('small').textContent = player.playerId ? '编号 ' + player.playerId : '尚未获得编号';
     get('[data-task=edit]').disabled = !player.playerId;
     get('[data-task=toggle]').textContent = enabled() ? '参榜 · 开' : '参榜 · 关';
@@ -111,7 +111,7 @@ const Board = (() => {
     row.className = 'rankRow';
     if (personal || data.playerId === player.playerId) row.classList.add('myRank');
     const score = data.score.toLocaleString('en-US') + (metric === 'distance' ? ' 米' : ' 名');
-    const cells = [personal ? '第 ' + data.rank + ' 名' : data.rank, data.nickname, fates[data.fate].name, score];
+    const cells = [personal ? '第 ' + data.rank + ' 名' : data.rank, nicknameError.display(data.nickname, data.playerId), fates[data.fate].name, score];
     for (const text of cells) {
       const cell = document.createElement('span');
       cell.textContent = text;
@@ -247,7 +247,7 @@ const Board = (() => {
       } else if (d.task === 'cancel') { editing(false); notice(status()); }
       else if (d.task === 'edit') {
         editing(true);
-        notice('2～12 字，至少一个汉字或英文字母 · 每 24 小时一次');
+        notice('2～12 字，禁止冒充、引流及不当内容 · 每 24 小时一次');
       }
     };
     form.onsubmit = async e => {

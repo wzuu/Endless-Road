@@ -41,7 +41,7 @@ function identify(req) {
   return match && lookup.get(hash(match[1]));
 }
 // Mask obsolete names on read without rewriting player data or resetting cooldowns.
-const displayName = (name,id) => nicknameError(name) ? '无名剑客'+id : name;
+const displayName = nicknameError.display;
 const profile = p=>({playerId:p.id,nickname:displayName(p.nickname,p.id),renameAt:p.changed+86400000,joined:!!p.joined});
 const assets=new Map();
 const html=fs.readFileSync(path.join(root,'index.html'),'utf8')

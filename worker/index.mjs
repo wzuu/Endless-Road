@@ -38,11 +38,11 @@ async function authenticate(request, db, optional = false) {
   if (!player) throw httpError(401);
   return player;
 }
-const profile = player => ({ playerId: player.id, nickname: player.nickname, renameAt: player.changed + day });
+const profile = player => ({ playerId: player.id, nickname: nicknameError.display(player.nickname, player.id), renameAt: player.changed + day });
 
 async function register(db) {
   const token = randomToken();
-  const nickname = '旅人' + token.slice(0, 8);
+  const nickname = '旅人' + hex(crypto.getRandomValues(new Uint8Array(4)));
   const player = await statement(db, 'INSERT INTO players(digest,nickname) VALUES (?,?) RETURNING id,nickname,changed',
     await digest(token), nickname).first();
   return { ...profile(player), token };
@@ -83,6 +83,7 @@ async function ranking(db, url, player) {
     SELECT row_number() OVER(ORDER BY score DESC,player) AS rank,player AS playerId,fate,score FROM choices)
     SELECT rank,playerId,nickname,fate,score FROM ranks JOIN players ON id=playerId
     WHERE rank<=? OR playerId=? ORDER BY rank`, ...(fate ? [fate] : []), limit, player?.id || 0).all();
+  for (const row of results) row.nickname = nicknameError.display(row.nickname, row.playerId);
   const mine = results.find(row => row.playerId === player?.id) || null;
   return { metric, fate, items: results.filter(row => row.rank <= limit), mine };
 }
