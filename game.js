@@ -1678,6 +1678,7 @@ function hurt(dmg, dir, hex, control) {
   }
 }
 function reviveHere() {
+  globalThis.ScoreCloud?.revived(G);
   const p = player(),
     blessed = G.revive;
   G.fallen = 0;
