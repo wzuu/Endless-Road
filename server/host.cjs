@@ -49,7 +49,8 @@ const html=fs.readFileSync(path.join(root,'index.html'),'utf8')
   .replace('<script src="regalia.js"></script>', '')
   .replace('<script src="pixel-hd.js"></script>', '')
   .replace('<!-- cloud-nav -->','<b></b><button data-cmd="board"><i data-icon="podium"></i>天地榜</button>')
-  .replace('<!-- cloud-scripts -->','<script src="realm.js"></script><script src="nickname.js"></script><script src="leaderboard.js"></script>');
+  .replace('<script src="score-cloud.js"></script>', '')
+  .replace('<!-- cloud-scripts -->','<script src="realm.js"></script>');
 assets.set('/', ['text/html; charset=utf-8',html]);
 assets.set('/index.html',assets.get('/'));
 for(const [,file] of html.matchAll(/<script src="([\w.-]+\.js)">/g))

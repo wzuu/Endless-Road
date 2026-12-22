@@ -1,3 +1,6 @@
 dist/
 server/node_modules/
 server/data/
+worker/node_modules/
+worker/.cloudflare/
+worker/.wrangler/

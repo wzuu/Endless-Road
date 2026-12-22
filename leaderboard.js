@@ -1,5 +1,6 @@
 const Board = (() => {
-  const remote = window.Realm;
+  const remote = window.Realm || window.ScoreCloud;
+  const standalone = !window.Realm;
   const api = '/api/v1';
   let player;
   const enabled = () => remote.profile.joined;
@@ -17,6 +18,7 @@ const Board = (() => {
   const failure = status => Object.assign(new Error('Board request failed'), {status});
   async function request(path, method = 'GET', body) {
     if (offline()) throw failure(0);
+    if (standalone) return remote.request(path, method, body);
     const headers = {};
     const data = body && JSON.stringify(body);
     if (data) {
@@ -39,7 +41,8 @@ const Board = (() => {
     const current = player;
     const data = await request('/players/me', 'PATCH', {nickname});
     if (current !== player || data?.nickname !== nickname) throw failure(502);
-    Object.assign(player, {nickname, renameAt: Date.now() + 86400000});
+    Object.assign(player, {nickname, renameAt: data.renameAt || Date.now() + 86400000});
+    remote.persist?.();
   }
   function currentRun() { return G || checkpoint?.state; }
 
@@ -62,7 +65,7 @@ const Board = (() => {
           <div class="rankProfile"><strong></strong><small></small></div>
           <button data-task="edit">修改昵称</button>
           <button data-task="toggle"></button>
-          <button data-task="account">换设备</button>
+          ${standalone ? '' : '<button data-task="account">换设备</button>'}
           <button data-task="refresh">刷新</button>
         </div>
         <form hidden><input aria-label="昵称" placeholder="2～12 字昵称" autocomplete="off" maxlength="24">
@@ -91,6 +94,7 @@ const Board = (() => {
     if (!active()) return;
     get('strong').textContent = player.nickname || '无名旅人';
     get('small').textContent = player.playerId ? '编号 ' + player.playerId : '尚未获得编号';
+    get('[data-task=edit]').disabled = !player.playerId;
     get('[data-task=toggle]').textContent = enabled() ? '参榜 · 开' : '参榜 · 关';
   }
   function notice(text) {
@@ -98,9 +102,9 @@ const Board = (() => {
   }
   function status() {
     const run = currentRun();
-    if (!enabled()) return '已停止上传，已上传纪录不会自动删除';
+    if (!enabled()) return !player.playerId ? '开启参榜后上传本局成绩' : '已停止上传，已上传纪录不会自动删除';
     if (offline()) return errorText();
-    return run && !remote.rated ? '手动读档旅程不参榜' : '云端认证 · 每 24 小时可改名一次';
+    return run && !remote.rated ? '旧版或手动读档旅程不参榜' : standalone ? '本机身份 · 每 24 小时可改名一次' : '云端认证 · 每 24 小时可改名一次';
   }
   function rankRow(data, personal = false) {
     const row = document.createElement('div');
@@ -202,7 +206,7 @@ const Board = (() => {
   }
   function open(panel) {
     root = panel.querySelector('#ranks');
-    bindTransfer();
+    if (!standalone) bindTransfer();
     const form = get('form'), field = get('input'), tools = get('.rankTools');
     Actors.portrait(get('canvas').getContext('2d'),0,0);
     function editing(on) {
@@ -210,7 +214,7 @@ const Board = (() => {
       tools.hidden = on;
       if (on) { field.value = player.nickname; field.select(); }
     }
-    root.onclick = e => {
+    root.onclick = async e => {
       const button = e.target.closest('button');
       if (!button) return;
       const d = button.dataset;
@@ -224,8 +228,19 @@ const Board = (() => {
       } else if (d.task === 'refresh') refresh();
       else if (d.task === 'toggle') {
         const joined = !enabled();
-        if (!remote.send('participate', joined)) return notice('连接已断开，请重连后再试');
-        remote.profile.joined = joined;
+        if (standalone) {
+          button.disabled = true;
+          try {
+            await remote.participate(joined);
+            remote.capture(currentRun(), true);
+            save();
+            await remote.flush();
+          } catch (error) { notice(errorText(error)); return; }
+          finally { button.disabled = false; }
+        } else {
+          if (!remote.send('participate', joined)) return notice('连接已断开，请重连后再试');
+          remote.profile.joined = joined;
+        }
         showProfile();
         if (enabled()) refresh();
         else notice(status());

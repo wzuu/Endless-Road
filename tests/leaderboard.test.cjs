@@ -5,18 +5,19 @@ const path = require('node:path');
 const vm = require('node:vm');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 
-test('Pages and offline bundle inputs exclude cloud code and score uploads', () => {
+test('Online game loads the leaderboard and offline packs omit the network scripts', () => {
   const page = read('index.html');
-  assert.doesNotMatch(page, /data-cmd="board"|leaderboard\.js|nickname\.js|realm\.js/);
-  const scripts = [...page.matchAll(/<script src="([^"]+)"/g)].map(m => read(m[1]));
-  assert.ok(scripts.length);
-  for (const script of scripts) assert.doesNotMatch(script, /Board\.(submit|begin|init)|endlessroad\.3kkk\.cn|\/api\/v1/);
+  for (const script of ['score-cloud.js','nickname.js','leaderboard.js']) {
+    assert.ok(page.includes('<script src="' + script + '"></script>'));
+    assert.ok(read('tools/pack.py').includes('"' + script + '"'));
+  }
+  const ctx = { window: {}, location: {protocol:'file:'} };
+  vm.runInNewContext(read('score-cloud.js'), ctx);
+  assert.equal(ctx.window.ScoreCloud, null);
 });
-
-test('Legacy board binding is dropped locally and retained on cloud', () => {
-  for (const cloud of [false, true]) {
-    const env = cloud ? {Realm:{}} : {};
+test('Leaderboard binding is enabled on static online and cloud builds', () => {
+  for (const env of [{}, {Realm:{}}, {ScoreCloud:{}}]) {
     const key = vm.runInNewContext(read('controls.js') + "\nloadBindings({board:'BracketLeft'}).board", env);
-    assert.equal(key, cloud ? 'BracketLeft' : undefined);
+    assert.equal(key, env.Realm || env.ScoreCloud ? 'BracketLeft' : undefined);
   }
 });

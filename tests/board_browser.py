@@ -1,4 +1,4 @@
-"""Run with Playwright and Chromium. Static pages must never contact leaderboard services."""
+"""Run with Playwright and Chromium. Static online pages expose the leaderboard; offline bundles do not."""
 import shutil
 import sys
 import threading
@@ -27,11 +27,16 @@ with sync_playwright() as pw:
     p.route('**/*', lambda r: r.continue_() if r.request.url.startswith(base) else r.abort())
     p.goto(url)
     p.wait_for_function('ready')
-    assert not p.locator('[data-cmd=board]').count()
+    assert p.locator('[data-cmd=board]').count() == int(p.evaluate('!!window.ScoreCloud'))
     assert p.locator('#version').text_content().startswith('v8.')
-    assert p.evaluate("typeof Board === 'undefined' && !actionsById.board")
-    p.keyboard.press('[')
-    assert not p.locator('#ranks').count()
+    if p.evaluate('!!window.ScoreCloud'):
+        assert p.evaluate("!!actionsById.board")
+        p.keyboard.press('[')
+        p.wait_for_selector('#ranks')
+        p.wait_for_function("document.querySelector('.rankList').textContent.includes('暂时无法访问')")
+        p.keyboard.press('Escape')
+    else:
+        assert not p.evaluate("!!actionsById.board")
     def tap(key):
         p.tap('[data-cmd="'+key+'"]:visible')
     switch=p.locator('#artSwitch')
@@ -132,7 +137,7 @@ with sync_playwright() as pw:
     p.wait_for_function("mode==='run'")
     p.evaluate("G.rank={revives:0}")
     tap('pause')
-    assert not p.locator('[data-cmd=board]').count()
+    assert p.locator('[data-cmd=board]').count() == int(p.evaluate('!!window.ScoreCloud'))
     tap('settings')
     assert p.locator('.artModes button').all_text_contents()==['原版像素','高清像素']
     frozen=p.evaluate('[G.age,G.stage,G.p.x,G.p.hp,W,H,B]')
@@ -154,7 +159,7 @@ with sync_playwright() as pw:
     tap('start')
     p.wait_for_function("mode==='run'")
     assert not errors, errors
-    assert not [u for u in requests if any(x in u for x in ('/api/', 'leaderboard', '/session', 'nickname.js', 'realm.js'))], requests
+    assert not [u for u in requests if '/runs/sync' in u or '/session' in u or 'realm.js' in u], requests
     browser.close()
 server.shutdown()
 print('Static game and save/resume passed:', url)
