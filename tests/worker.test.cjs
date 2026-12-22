@@ -46,8 +46,17 @@ test('Worker ranks unique players, handles retries and rejects rollback', async 
   const filter = (await call('/leaderboard?fate=banner','GET',a.token)).data;
   assert.equal(filter.items.length,1);
   assert.equal(filter.mine.fate,'banner');
+  for (const nickname of ['官__方','加微88888','f_u_c_k','星13912345678','殺你全家','n1gg3r']) {
+    assert.equal((await call('/players/me','PATCH',a.token,{nickname})).status,400,nickname);
+  }
   assert.equal((await call('/players/me','PATCH',a.token,{nickname:'剑客甲'})).status,200);
   assert.equal((await call('/players/me','PATCH',a.token,{nickname:'剑客乙'})).status,429);
   assert.equal((await call('/leaderboard/me','GET',a.token)).data.items[0].nickname,'剑客甲');
+  // Simulate an earlier rule allowing a now prohibited name.
+  sqlite.prepare('UPDATE players SET nickname=? WHERE id=?').run('加微88888',a.playerId);
+  const sanitized = (await call('/leaderboard/me','GET',a.token)).data;
+  assert.equal(sanitized.mine.nickname,'无名剑客'+a.playerId);
+  assert.equal(sanitized.items[0].nickname,'无名剑客'+a.playerId);
+  assert.equal(sqlite.prepare('SELECT nickname FROM players WHERE id=?').get(a.playerId).nickname,'加微88888');
   sqlite.close();
 });

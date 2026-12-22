@@ -31,3 +31,7 @@ npm run deploy
 配置中的 D1 绑定按数据库名称查找。用户域名配置为 `endlessroad-rank.3kkk.cn`，也可以通过 Workers 的 workers.dev 地址访问。部署完成后请求 `https://endlessroad-rank.3kkk.cn/api/v1/health` 检查绑定与表结构。开发站点可通过 `window.roadLeaderboardAPI` 指向本地 Worker；生产游戏入口在 `score-cloud.js`。
 
 浏览器跨域仅开放 GitHub Pages 来源及本机开发源。排行榜接口通过基础数值与单局进度校验。静态游戏无法验证玩家本机模拟是否被修改，竞技性质的权威服务仍由独立云端版提供。
+
+## 昵称审核
+
+昵称格式与内容规则由浏览器和服务端共享，所有写入由 Worker 重新检查。禁止冒充身份、广告引流、联系方式、辱骂骚扰、色情、仇恨歧视、威胁及违法交易，并检查下划线、数字替代与重复字符规避。展示旧账号时再次校验，不合规昵称显示为无名剑客加编号。
