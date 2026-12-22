@@ -68,6 +68,7 @@ function save() {
   if (window.Realm) return Realm.settings();
   if (G && (G.p.hp > 0 || G.fallen) && ['run', 'pause', 'level', 'camp'].includes(mode))
     checkpoint = { state: G, mode: mode === 'pause' ? 'run' : mode };
+  window.ScoreCloud?.capture(G);
   const gained = updateMedals(checkpoint?.state);
   if (gained.length) toast('成就达成 · ' + gained[0] + (gained.length > 1 ? ' 等 ' + gained.length + ' 项' : ''));
   if (!storage) return;
@@ -86,6 +87,7 @@ function toast(text) {
   toastTimer = setTimeout(() => (el.hidden = true), 1700);
 }
 function finish() {
+  window.ScoreCloud?.capture(G, true);
   recordBest(G);
   checkpoint = null;
   changeMode('over');
@@ -125,6 +127,7 @@ function fade() {
 }
 function changeMode(next) {
   window.Realm?.changed(next);
+  if (next !== 'run') window.ScoreCloud?.capture(G, true);
   // A level picker interrupts motion. Track held keys until keyup, even in a menu.
   if (!((mode === 'run' && next === 'level') || (mode === 'level' && next === 'run'))) resetInput();
   else input.jump = input.strike = input.dash = input.cast = 0;
@@ -158,6 +161,7 @@ function embark(binding) {
     effects = [];
     freeze = shake = flash = 0;
     newRun(binding);
+    window.ScoreCloud?.begin(G);
     changeMode('run');
   } else if (checkpoint) {
     restoreRun(checkpoint.state);
@@ -585,7 +589,7 @@ function slotPanel() {
         );
       })
       .join('') +
-      (window.Realm ? '<p>云端存档 · 手动读档后的旅程不参榜</p>' : '<p>手动存档保存在当前浏览器，独立于自动续玩。</p>') +
+      (window.Realm ? '<p>云端存档 · 手动读档后的旅程不参榜</p>' : (window.ScoreCloud ? '<p>手动读档后的旅程不参榜，自动续玩仍可参榜。</p>' : '<p>手动存档保存在当前浏览器，独立于自动续玩。</p>')) +
       row(btn('back', '返回'), btn('fresh', '新旅程', 'primary')),
   );
 }
@@ -623,6 +627,7 @@ function slotCommand(cmd) {
   const snapshot = JSON.parse(JSON.stringify(slots[i]));
   meta.bank = snapshot.bank;
   checkpoint = snapshot.run;
+  window.ScoreCloud?.disqualify(checkpoint.state);
   effects = [];
   freeze = flash = shake = 0;
   embark();
@@ -910,7 +915,7 @@ function storyPanel() {
 }
 let beforeBoard;
 function show(to) {
-  if (to === 'board' && !window.Realm) return;
+  if (to === 'board' && !window.Realm && !window.ScoreCloud) return;
   if (to === 'board' && page !== 'board') beforeBoard = {page, quickPage};
   if (to === 'wardrobe' && page !== 'wardrobe') preview = fitting===5 ? Regalia.selected() : meta.outfit[fitting];
   if (to === 'story' && page !== 'story') storyPage = 0;
@@ -1000,7 +1005,7 @@ function show(to) {
           '<div class="menuGrid">' + [
             ['profile','角色属性'],['training','属性加点'],['manuals','剑技修行'],['skills','技能联动'],
             ['forms','被动剑谱'],['bindingCard','本局命格'],['wardrobe','行装阁'],['achievements','旅途成就'],
-            ['gallery','收藏图鉴'],...(window.Realm ? [['board','天地榜']] : []),['story','故事卷轴'],['settings','游戏设置'],['slots','游戏存档'],
+            ['gallery','收藏图鉴'],...((window.Realm || window.ScoreCloud) ? [['board','天地榜']] : []),['story','故事卷轴'],['settings','游戏设置'],['slots','游戏存档'],
             ...(fate().pilot ? [['tactics','自动策略']] : []),['share','分享']
           ].map(([k,name])=>btn(k,name,'sub')).join('')+'</div>' +
           row(btn('home', '保存并返回'), btn('resume', '继续旅程', 'primary')),
@@ -1691,6 +1696,7 @@ window.addEventListener('blur', () => {
   pause();
 });
 function saveOnLeave() {
+  window.ScoreCloud?.capture(G, true);
   save();
 }
 window.addEventListener('pagehide', saveOnLeave);
@@ -1747,6 +1753,11 @@ function frame(now) {
   }
 }
 async function boot() {
+  if (window.ScoreCloud) {
+    $('.homeNav').insertAdjacentHTML('beforeend', '<b></b><button data-cmd="board">' + icon('podium') + '天地榜</button>');
+    Board.init();
+    void ScoreCloud.flush();
+  }
   if (window.PixelHD) PixelHD.init();
   resize();
   audioSettings();

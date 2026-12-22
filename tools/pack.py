@@ -19,6 +19,8 @@ def data(asset, mime="image/webp"):
 
 
 html = read("index.html")
+for online in ("score-cloud.js", "nickname.js", "leaderboard.js"):
+    html = html.replace('<script src="' + online + '"></script>', "")
 html = re.sub(r'  <link rel="preload"[^>]*>\n', '', html)
 html = html.replace('<link rel="stylesheet" href="style.css">',
                     '<style>\n' + read("style.css") + '</style>')
